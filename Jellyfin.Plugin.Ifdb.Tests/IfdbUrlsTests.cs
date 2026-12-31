@@ -65,4 +65,54 @@ public class IfdbUrlsTests
     [InlineData("https://www.youtube.com/embed/videoseries?list=PL1", null)]
     public void ConvertsYouTubeUrls(string input, string? expected)
         => Assert.Equal(expected, IfdbUrls.YouTubeWatchUrl(input));
+
+    [Theory]
+    [InlineData("http://", null)]
+    [InlineData("?p=abc", null)]
+    [InlineData("///", null)]
+    public void OddIdsAreRejected(string input, string? expected)
+        => Assert.Equal(expected, IfdbUrls.NormalizeId(input));
+
+    [Theory]
+    [InlineData("not a url at all", null)]
+    [InlineData("https://www.youtube.com/watch?v", null)]
+    [InlineData("https://www.youtube.com/watch?feature=share&v=abc", "https://www.youtube.com/watch?v=abc")]
+    [InlineData("https://www.youtube.com/watch?flag&v=abc", "https://www.youtube.com/watch?v=abc")]
+    [InlineData("https://www.youtube.com/embed/", null)]
+    [InlineData("https://www.youtube.com/embed/https://youtu.be/MAuPFRu0k2g", "https://www.youtube.com/watch?v=MAuPFRu0k2g")]
+    [InlineData("https://www.youtube.com/embed/https://www.youtube.com/watch?v=MAuPFRu0k2g&t=1", "https://www.youtube.com/watch?v=MAuPFRu0k2g")]
+    [InlineData("https://www.youtube.com/embed/not%20an%20id", null)]
+    public void OddYouTubeAddresses(string input, string? expected)
+        => Assert.Equal(expected, IfdbUrls.YouTubeWatchUrl(input));
+
+    [Theory]
+    [InlineData("https://fanedit.org/x.jpg", true)]
+    [InlineData("http://i.imgur.com/x.jpg", true)]
+    [InlineData("https://fanedit.org./x.jpg", true)]
+    [InlineData("ftp://fanedit.org/x.jpg", false)]
+    [InlineData("file:///etc/passwd", false)]
+    [InlineData("http://192.168.1.10/x.jpg", false)]
+    [InlineData("http://[::1]/x.jpg", false)]
+    [InlineData("http://localhost/x.jpg", false)]
+    [InlineData("http://nas/x.jpg", false)]
+    [InlineData("http://nas.local/x.jpg", false)]
+    [InlineData("http://printer.home.arpa/x.jpg", false)]
+    public void OnlyPublicWebAddressesAreFetched(string url, bool allowed)
+        => Assert.Equal(allowed, IfdbUrls.IsPublicWebUrl(new Uri(url)));
+
+    [Fact]
+    public void RelativeAddressesAreNotPublicWebUrls()
+        => Assert.False(IfdbUrls.IsPublicWebUrl(new Uri("/x.jpg", UriKind.Relative)));
+
+    [Theory]
+    [InlineData("http://fanedit.org/", "http://fanedit.org")]
+    [InlineData("https://[bad", "https://fanedit.org")]
+    public void BaseUrlSchemesAndBadAddresses(string input, string expected)
+        => Assert.Equal(expected, IfdbUrls.NormalizeBaseUrl(input));
+
+    [Theory]
+    [InlineData("www.fanedit.org/m4s-the-hobbit-book-edit/", "m4s-the-hobbit-book-edit")]
+    [InlineData("ifdb.fanedit.org/m4s-the-hobbit-book-edit/", "m4s-the-hobbit-book-edit")]
+    public void SchemelessSiteAddressesAreIds(string input, string? expected)
+        => Assert.Equal(expected, IfdbUrls.NormalizeId(input));
 }

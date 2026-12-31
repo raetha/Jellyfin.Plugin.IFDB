@@ -20,8 +20,10 @@ public class PluginInstanceCollection
 }
 
 [Collection(nameof(PluginInstanceCollection))]
-public class PluginTests
+public sealed class PluginTests : IDisposable
 {
+    public void Dispose() => Plugin.Instance = null;
+
     private static Plugin CreatePlugin()
     {
         var paths = Substitute.For<IApplicationPaths>();
@@ -57,17 +59,10 @@ public class PluginTests
     [Fact]
     public void ConfigurationComesFromTheLoadedPlugin()
     {
-        CreatePlugin();
-        try
-        {
-            Assert.Equal(75, PluginConfigurationProvider.Current().AutoMatchMinimumScore);
-        }
-        finally
-        {
-            Plugin.Instance = null;
-        }
-
         Assert.Equal(90, PluginConfigurationProvider.Current().AutoMatchMinimumScore);
+
+        CreatePlugin();
+        Assert.Equal(75, PluginConfigurationProvider.Current().AutoMatchMinimumScore);
     }
 
     [Fact]
@@ -85,14 +80,7 @@ public class PluginTests
         Assert.Empty(provider.GetExternalUrls(series));
 
         CreatePlugin();
-        try
-        {
-            Assert.Equal("https://ifdb.fanedit.org/?p=17071", provider.GetExternalUrls(movie).Single());
-        }
-        finally
-        {
-            Plugin.Instance = null;
-        }
+        Assert.Equal("https://ifdb.fanedit.org/?p=17071", provider.GetExternalUrls(movie).Single());
     }
 
     [Fact]

@@ -157,8 +157,9 @@ internal static class IfdbMetadataMapper
 
     /// <summary>
     /// Sorts fanedit images into Jellyfin image types. Portrait (or unknown-shape) images are
-    /// offered as posters; clearly wide ones, such as "Fanedit of the Month" banners, as
-    /// backdrops and thumbs. A wide image is only offered as a poster when there's nothing else.
+    /// offered as posters; wide ones, such as "Fanedit of the Month" banners, as backdrops and
+    /// thumbs. A wide image is only offered as a poster when there's nothing else. Disc covers
+    /// come after the posters: Jellyfin takes the first by itself, and the rest can be picked by hand.
     /// </summary>
     /// <param name="images">The entry's images, main image first.</param>
     /// <returns>The images to offer.</returns>
@@ -167,16 +168,18 @@ internal static class IfdbMetadataMapper
         var result = new List<RemoteImageInfo>();
         foreach (var image in images)
         {
-            if (image.IsLandscape)
+            if (image.IsWide)
             {
                 result.Add(ToRemoteImage(image, ImageType.Backdrop));
                 result.Add(ToRemoteImage(image, ImageType.Thumb));
             }
-            else
+            else if (!image.IsLandscape)
             {
                 result.Add(ToRemoteImage(image, ImageType.Primary));
             }
         }
+
+        result.AddRange(images.Where(i => i.IsLandscape && !i.IsWide).Select(i => ToRemoteImage(i, ImageType.Primary)));
 
         if (images.Count > 0 && !result.Exists(i => i.Type == ImageType.Primary))
         {

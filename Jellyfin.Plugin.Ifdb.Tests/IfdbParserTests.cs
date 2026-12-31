@@ -21,7 +21,7 @@ public class IfdbParserTests
         Assert.Equal("m4s-the-hobbit-book-edit", first.Id);
         Assert.Equal("M4\u2019s The Hobbit Book Edit", first.Title);
         Assert.Equal(2015, first.Year);
-        Assert.Equal("https://fanedit.org/wp-content/uploads/2024/05/hobbit-thumb-150x220.jpg", first.ImageUrl);
+        Assert.Equal("https://ifdbphoto.tor1.cdn.digitaloceanspaces.com/thumbnail/200x283s/2c/7f/a9/hobbit-cover-25-1742633521.jpg", first.ImageUrl);
         Assert.Equal("The whole trilogy cut down to one film.", first.Overview);
 
         var second = results[1];
@@ -54,6 +54,10 @@ public class IfdbParserTests
         Assert.False(IfdbParser.IsChallengePage(Fixture.Read("search.html")));
         Assert.False(IfdbParser.IsChallengePage(Fixture.Read("entry.html")));
     }
+
+    [Fact]
+    public void DetectsCloudflaresRefusalPage()
+        => Assert.True(IfdbParser.IsChallengePage("<html><head><title>Attention Required! | Cloudflare</title></head><body><h1>Sorry, you have been blocked</h1></body></html>"));
 
     [Fact]
     public void ParsesEntryFields()
@@ -115,7 +119,7 @@ public class IfdbParserTests
         Assert.True(main.IsLandscape);
 
         var cover = entry.Images[1];
-        Assert.Equal("https://fanedit.org/wp-content/uploads/2016/01/hobbit-cover.jpg", cover.Url);
+        Assert.Equal("https://ifdbphoto.tor1.cdn.digitaloceanspaces.com/original/2c/7f/a9/hobbit-cover-25-1742633521.jpg", cover.Url);
         Assert.False(cover.IsLandscape);
     }
 
@@ -142,6 +146,7 @@ public class IfdbParserTests
     [InlineData("Jul 2025", 2025, 7)]
     [InlineData("Aug. 2022", 2022, 8)]
     [InlineData("Sept 2019", 2019, 9)]
+    [InlineData("10-29-2024", 2024, 10)]
     [InlineData("2008", 2008, 1)]
     [InlineData("2012 / 2013 / 2014", 2014, 1)]
     [InlineData("Released in 2010 (v2)", 2010, 1)]
@@ -163,4 +168,37 @@ public class IfdbParserTests
     [Fact]
     public void PageTitleIsReadForDiagnostics()
         => Assert.Equal("Just a moment...", IfdbParser.PageTitle(Fixture.Read("challenge.html")));
+
+    [Fact]
+    public void UnapprovedListingsUseTheirOwnClasses()
+    {
+        var entry = IfdbParser.ParseEntry(Fixture.Read("entry-unapproved.html"), new Uri("https://fanedit.org/the-long-weekend-recut/"));
+
+        Assert.NotNull(entry);
+        Assert.Equal("The Long Weekend: Recut", entry.Title);
+        Assert.Equal(new[] { "Weekender" }, entry.Faneditors);
+        Assert.Equal(new[] { "The Long Weekend" }, entry.OriginalTitles);
+        Assert.Equal(new[] { "Action", "Science Fiction" }, entry.Genres);
+        Assert.Equal(new[] { "FanFix" }, entry.FaneditTypes);
+        Assert.Equal(new DateTime(2026, 7, 1), entry.ReleaseDate);
+        Assert.Equal(85, entry.RuntimeMinutes);
+        Assert.Equal("tt1234567", entry.ImdbId);
+        Assert.Equal("Three days in one afternoon.", entry.Synopsis);
+        Assert.Equal(new[] { "Editing Details", "Cuts & Additions" }, entry.Changes.Select(c => c.Label));
+        Assert.Equal(new[] { "https://www.youtube.com/watch?v=MAuPFRu0k2g" }, entry.TrailerUrls);
+        Assert.Null(entry.TrustedReviewerRating);
+        Assert.Null(entry.UserRating);
+    }
+
+    [Fact]
+    public void ImageShapesComeFromTheirThumbnails()
+    {
+        var images = IfdbParser.ParseEntry(Fixture.Read("entry-unapproved.html"), new Uri("https://fanedit.org/the-long-weekend-recut/"))!.Images;
+
+        Assert.Equal(new[] { true, false, false }, images.Select(i => i.IsWide));
+        Assert.Equal(new[] { true, true, false }, images.Select(i => i.IsLandscape));
+
+        // The size shown belongs to the thumbnail, so the image's own isn't known.
+        Assert.All(images, i => Assert.Null(i.Width));
+    }
 }
