@@ -12,9 +12,10 @@ updates:
       tests:
         patterns: ['xunit*', 'Microsoft.NET.Test.Sdk', 'coverlet.*', 'NSubstitute', 'Microsoft.Extensions.TimeProvider.Testing']
     ignore:
-      # Moving to a new Jellyfin major is a deliberate retarget (new targetAbi and framework), not a routine bump.
+      # The plugin is built with the oldest Jellyfin it supports (build.yaml's targetAbi): built with a newer
+      # one, it wouldn't load on older servers. A new minimum is a deliberate change. The weekly
+      # compatibility check tries the newest Jellyfin.
       - dependency-name: 'Jellyfin.*'
-        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev

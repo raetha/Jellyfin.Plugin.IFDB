@@ -82,15 +82,66 @@ public class MetadataMappingTests
         Assert.Equal(
             new[] { ImageType.Backdrop, ImageType.Thumb, ImageType.Primary },
             images.Select(i => i.Type).ToArray());
-        Assert.Equal("https://fanedit.org/wp-content/uploads/2016/01/hobbit-cover.jpg", images[2].Url);
+        Assert.Equal("https://ifdbphoto.tor1.cdn.digitaloceanspaces.com/original/2c/7f/a9/hobbit-cover-25-1742633521.jpg", images[2].Url);
     }
 
     [Fact]
     public void LandscapeOnlyEntryStillGetsAPoster()
     {
         var images = IfdbMetadataMapper.ToRemoteImages(
-            [new IfdbImage { Url = "https://fanedit.org/banner-837x390.jpg", Width = 837, Height = 390 }]);
+            [new IfdbImage { Url = "https://fanedit.org/banner-837x390.jpg", Width = 837, Height = 390, AspectRatio = 837d / 390 }]);
 
         Assert.Contains(images, i => i.Type == ImageType.Primary);
+    }
+
+    [Fact]
+    public void SparseEntriesMapWithoutOptionalFields()
+    {
+        var entry = new IfdbEntry { Id = "x", Title = "X", Url = "https://fanedit.org/x/" };
+        entry.Changes.Add(new IfdbChange { Text = "Unlabelled" });
+        var config = new PluginConfiguration { IncludeChangesInOverview = false };
+
+        var movie = IfdbMetadataMapper.ToMovie(entry, config);
+        var search = IfdbMetadataMapper.ToRemoteSearchResult(entry);
+
+        Assert.Null(movie.OriginalTitle);
+        Assert.Null(movie.Overview);
+        Assert.Null(movie.CriticRating);
+        Assert.Null(movie.ProductionYear);
+        Assert.Null(movie.RunTimeTicks);
+        Assert.Null(search.ProductionYear);
+        Assert.Null(search.ImageUrl);
+        Assert.Equal("Unlabelled", IfdbMetadataMapper.BuildOverview(entry, new PluginConfiguration()));
+        Assert.Empty(IfdbMetadataMapper.ToRemoteImages(entry.Images));
+    }
+
+    [Fact]
+    public void ZeroRuntimeIsIgnored()
+    {
+        var entry = new IfdbEntry { Id = "x", Title = "X", RuntimeMinutes = 0 };
+
+        Assert.Null(IfdbMetadataMapper.ToMovie(entry, new PluginConfiguration()).RunTimeTicks);
+    }
+
+    [Fact]
+    public void ImdbIdIsntStoredWhenTheEntryHasNone()
+    {
+        var entry = new IfdbEntry { Id = "x", Title = "X", Url = "https://fanedit.org/x/" };
+
+        var movie = IfdbMetadataMapper.ToMovie(entry, new PluginConfiguration { SetImdbId = true });
+
+        Assert.Null(movie.GetProviderId(MetadataProvider.Imdb));
+    }
+
+    [Fact]
+    public void DiscCoversAreOfferedAfterThePosters()
+    {
+        var entry = IfdbParser.ParseEntry(Fixture.Read("entry-unapproved.html"), new Uri("https://fanedit.org/the-long-weekend-recut/"));
+
+        var images = IfdbMetadataMapper.ToRemoteImages(entry!.Images);
+
+        Assert.Equal(
+            new[] { (ImageType.Backdrop, "long-weekend-banner"), (ImageType.Thumb, "long-weekend-banner"), (ImageType.Primary, "long-weekend-poster"), (ImageType.Primary, "long-weekend-cover") },
+            images.Select(i => (i.Type, string.Join('-', i.Url.Split('/')[^1].Split('-')[..3]))));
     }
 }

@@ -18,8 +18,20 @@ internal sealed class IfdbImage
     public int? Height { get; set; }
 
     /// <summary>
-    /// Gets a value indicating whether the image is clearly wider than it is tall,
-    /// so better suited as a backdrop or thumb than a poster.
+    /// Gets or sets the width divided by the height, when the page shows it. Known more often than
+    /// the size, because a page's thumbnails have the same shape as the images they stand for.
     /// </summary>
-    public bool IsLandscape => Width is > 0 && Height is > 0 && Width.Value > Height.Value * 1.2;
+    public double? AspectRatio { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the image is wide enough for a backdrop or thumb, like a
+    /// "Fanedit of the Month" banner or a film still.
+    /// </summary>
+    public bool IsWide => AspectRatio >= 1.6;
+
+    /// <summary>
+    /// Gets a value indicating whether the image is wider than any poster. Between a poster and
+    /// <see cref="IsWide"/> are printable disc covers: front, spine and back in one picture.
+    /// </summary>
+    public bool IsLandscape => AspectRatio > 1.2;
 }

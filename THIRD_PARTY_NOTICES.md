@@ -1,8 +1,13 @@
 # Third-party notices
 
-## Plugin image
+## circulon/fanedit-provider
 
-`image.png` is the logo from [circulon/fanedit-provider](https://github.com/circulon/fanedit-provider) (`provider-logo.png`), placed on a dark background. It's used under that project's license:
+From [circulon/fanedit-provider](https://github.com/circulon/fanedit-provider):
+
+- The title matching (`TitleScorer.cs`) is ported from it, and the page parsing (`IfdbParser.cs`) is based on it.
+- `image.png` is its logo (`provider-logo.png`), placed on a dark background. It's packaged with the plugin and shown on the plugin's page.
+
+They're used under that project's license:
 
 ```
 The MIT License
@@ -27,3 +32,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## Html Agility Pack
+
+`HtmlAgilityPack.dll`, packaged with the plugin, is [Html Agility Pack](https://github.com/zzzprojects/html-agility-pack), Copyright © ZZZ Projects Inc., used under the MIT License (the same terms as above).

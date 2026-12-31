@@ -13,19 +13,20 @@ namespace Jellyfin.Plugin.Ifdb.Matching;
 /// <remarks>
 /// Ported from circulon/fanedit-provider's scorer (which uses rapidfuzz). It takes the best of a
 /// plain similarity ratio and a word-order-insensitive ratio, plus a substring ratio only when
-/// every searched word appears in the candidate, so a short query sharing one common word with an
-/// unrelated title doesn't score high. Mismatched installment numbers ("Episode I" vs "Episode II")
-/// are penalised.
+/// every searched word appears in the candidate as a whole word, so a short query ("Heat") doesn't
+/// score high against an unrelated title it happens to be part of ("Theatrical Cut"). Mismatched
+/// installment numbers ("Episode I" vs "Episode II") are penalised, however they're written.
 /// </remarks>
 internal static partial class TitleScorer
 {
     private const double InstallmentMismatchPenalty = 0.8;
 
-    private static readonly HashSet<string> RomanNumerals = new(StringComparer.Ordinal)
-    {
+    // From 1, in order.
+    private static readonly string[] RomanNumerals =
+    [
         "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
         "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"
-    };
+    ];
 
     /// <summary>
     /// Scores a candidate title against the searched title.
@@ -43,7 +44,8 @@ internal static partial class TitleScorer
         }
 
         var score = Math.Max(Ratio(q, c), Ratio(SortTokens(q), SortTokens(c)));
-        if (q.Split(' ').All(token => c.Contains(token, StringComparison.Ordinal)))
+        var words = c.Split(' ');
+        if (q.Split(' ').All(token => words.Contains(token, StringComparer.Ordinal)))
         {
             score = Math.Max(score, PartialRatio(q, c));
         }
@@ -155,10 +157,13 @@ internal static partial class TitleScorer
 
     private static HashSet<string> InstallmentNumbers(string normalized)
         => normalized
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(token => token.All(char.IsAsciiDigit) || RomanNumerals.Contains(token))
+            .Split(' ')
+            .Select(token => RomanNumerals.Contains(token, StringComparer.Ordinal)
+                ? (Array.IndexOf(RomanNumerals, token) + 1).ToString(CultureInfo.InvariantCulture)
+                : token.TrimStart('0'))
+            .Where(token => token.All(char.IsAsciiDigit))
             .ToHashSet(StringComparer.Ordinal);
 
-    [GeneratedRegex("[^a-z0-9]+")]
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+")]
     private static partial Regex NonAlphanumericRegex();
 }

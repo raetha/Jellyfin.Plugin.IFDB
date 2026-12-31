@@ -1,6 +1,6 @@
 using System;
-using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.Ifdb.Configuration;
 
 namespace Jellyfin.Plugin.Ifdb.Api;
@@ -12,9 +12,9 @@ namespace Jellyfin.Plugin.Ifdb.Api;
 /// An IFDB id is the entry's permalink slug, for example "m4s-the-hobbit-book-edit".
 /// Version 1.10.11 stored WordPress post numbers (for example "17071"); those still resolve,
 /// because fanedit.org redirects "/?p=17071" to the entry's permalink, and are replaced by the
-/// slug on the item's next refresh.
+/// slug the next time the item's metadata is replaced.
 /// </remarks>
-internal static class IfdbUrls
+internal static partial class IfdbUrls
 {
     private static readonly string[] PrivateHostSuffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
 
@@ -168,6 +168,13 @@ internal static class IfdbUrls
     /// <returns>The watch URL, or <c>null</c> if no video id is found.</returns>
     public static string? YouTubeWatchUrl(string url)
     {
+        // Some entries have a whole video link pasted where the embed address takes only the id.
+        var pasted = url.IndexOf("/embed/http", StringComparison.OrdinalIgnoreCase);
+        if (pasted >= 0)
+        {
+            return YouTubeWatchUrl(url[(pasted + "/embed/".Length)..]);
+        }
+
         var src = url.StartsWith("//", StringComparison.Ordinal) ? "https:" + url : url;
         if (!Uri.TryCreate(src, UriKind.Absolute, out var uri))
         {
@@ -190,12 +197,12 @@ internal static class IfdbUrls
             videoId = GetQueryValue(uri, "v");
         }
 
-        if (string.IsNullOrEmpty(videoId) || string.Equals(videoId, "videoseries", StringComparison.OrdinalIgnoreCase))
+        if (videoId is null || !VideoIdRegex().IsMatch(videoId) || string.Equals(videoId, "videoseries", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"https://www.youtube.com/watch?v={Uri.EscapeDataString(videoId)}");
+        return "https://www.youtube.com/watch?v=" + videoId;
     }
 
     private static string? GetQueryValue(Uri url, string name)
@@ -213,4 +220,7 @@ internal static class IfdbUrls
 
         return null;
     }
+
+    [GeneratedRegex(@"^[\w-]+$", RegexOptions.ECMAScript)]
+    private static partial Regex VideoIdRegex();
 }
