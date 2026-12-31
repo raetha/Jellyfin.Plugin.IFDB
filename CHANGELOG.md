@@ -6,9 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.11.1] - 2026-12-31
 
-The same fixes as version 2.0.1, for Jellyfin 10.11. fanedit.org still refuses the plugin's requests (see the known issue under 1.11.0), so most of them only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
+The same fixes as version 2.0.1, for Jellyfin 10.11. fanedit.org still answers nearly all of the plugin's requests with a bot check it can't pass (see the known issue under 1.11.0), so most of them only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
 
 ### Changed
+- When fanedit.org blocks a request, the plugin leaves it alone for 15 minutes. Before, a library scan kept asking for every movie and was refused each time.
 - Updated the HtmlAgilityPack page-parsing library to 1.13.
 
 ### Fixed

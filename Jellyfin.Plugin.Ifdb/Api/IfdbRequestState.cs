@@ -9,13 +9,14 @@ namespace Jellyfin.Plugin.Ifdb.Api;
 
 /// <summary>
 /// State shared by every <see cref="IfdbClient"/> on a server: the page cache, the request
-/// queue that spaces requests out, and when the last blocked warning was logged.
+/// queue that spaces requests out, and the pause after a blocked request.
 /// </summary>
 internal sealed class IfdbRequestState : IDisposable
 {
     private readonly ConcurrentDictionary<string, CachedPage> _pages = new(StringComparer.Ordinal);
     private long _lastRequestTicks;
-    private long _lastBlockedWarningTicks;
+    private long _pausedUntilTicks;
+    private int _unreportedBlock;
 
     // Cached pages are raw HTML (~150 KB each), so 100 is roughly 30 MB at most.
     public IfdbRequestState(int maxCachedPages = 100)
@@ -42,6 +43,11 @@ internal sealed class IfdbRequestState : IDisposable
         get => new(Interlocked.Read(ref _lastRequestTicks), TimeSpan.Zero);
         set => Interlocked.Exchange(ref _lastRequestTicks, value.UtcTicks);
     }
+
+    /// <summary>
+    /// Gets the time until which nothing is asked of fanedit.org, because it blocked a request.
+    /// </summary>
+    public DateTimeOffset PausedUntil => new(Interlocked.Read(ref _pausedUntilTicks), TimeSpan.Zero);
 
     public bool TryGetPage(string url, DateTimeOffset now, [NotNullWhen(true)] out Task<IfdbPage>? fetch)
     {
@@ -71,17 +77,20 @@ internal sealed class IfdbRequestState : IDisposable
     public void RemovePage(string url) => _pages.TryRemove(url, out _);
 
     /// <summary>
-    /// Records that a blocked warning is due, at most once per <paramref name="interval"/>.
+    /// Starts a pause after a blocked request.
     /// </summary>
-    /// <param name="now">The current time.</param>
-    /// <param name="interval">The minimum time between warnings.</param>
-    /// <returns><c>true</c> if this caller should log the warning.</returns>
-    public bool TryClaimBlockedWarning(DateTimeOffset now, TimeSpan interval)
+    /// <param name="until">When fanedit.org may be asked again.</param>
+    public void Pause(DateTimeOffset until)
     {
-        var last = Interlocked.Read(ref _lastBlockedWarningTicks);
-        return now.UtcTicks - last >= interval.Ticks
-            && Interlocked.CompareExchange(ref _lastBlockedWarningTicks, now.UtcTicks, last) == last;
+        Interlocked.Exchange(ref _pausedUntilTicks, until.UtcTicks);
+        Interlocked.Exchange(ref _unreportedBlock, 1);
     }
+
+    /// <summary>
+    /// Claims the warning about the block that started the current pause.
+    /// </summary>
+    /// <returns><c>true</c> for the first caller after each block, which should log the warning.</returns>
+    public bool TryClaimBlockedWarning() => Interlocked.Exchange(ref _unreportedBlock, 0) == 1;
 
     public void Dispose() => RequestGate.Dispose();
 

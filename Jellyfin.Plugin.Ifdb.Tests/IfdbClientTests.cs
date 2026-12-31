@@ -154,14 +154,39 @@ public class IfdbClientTests
     }
 
     [Fact]
-    public async Task BlockedFetchesAreRetriedNextTime()
+    public async Task ABlockStopsAllPageRequestsForAQuarterHour()
     {
         using var t = new TestClient();
+        t.Handler.Html(EntryUrl, Fixture.Read("entry.html"));
         t.Handler.Html("search-results", Fixture.Read("challenge.html"));
+        Assert.NotNull(await t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None));
         await Assert.ThrowsAsync<IfdbBlockedException>(() => t.Client.SearchAsync("x", CancellationToken.None));
 
         t.Handler.Html("search-results", Fixture.Read("search.html"));
+        t.Time.Advance(TimeSpan.FromMinutes(15) - TimeSpan.FromSeconds(1));
+        var error = await Assert.ThrowsAsync<IfdbBlockedException>(() => t.Client.SearchAsync("y", CancellationToken.None));
+        Assert.Contains("no requests until 12:15 UTC", error.Message, StringComparison.Ordinal);
+        Assert.NotNull(await t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None)); // still cached
+        Assert.Equal(2, t.Handler.RequestCount);
+
+        t.Time.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(2, (await t.Client.SearchAsync("x", CancellationToken.None)).Count);
+        Assert.Equal(3, t.Handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task RequestsQueuedBehindABlockedOneAreNotSent()
+    {
+        using var t = new TestClient();
+        t.Handler.Html("search-results", Fixture.Read("challenge.html"));
+
+        var searches = Enumerable.Range(0, 5).Select(i => t.Client.SearchAsync("movie " + i, CancellationToken.None)).ToList();
+        foreach (var search in searches)
+        {
+            await Assert.ThrowsAsync<IfdbBlockedException>(() => search);
+        }
+
+        Assert.Equal(1, t.Handler.RequestCount);
     }
 
     [Fact]
@@ -362,20 +387,22 @@ public class IfdbClientTests
     }
 
     [Fact]
-    public void BlockedRequestsLogOneErrorPerQuarterHour()
+    public async Task EachBlockLogsOneError()
     {
         using var t = new TestClient(logLevel: LogLevel.Debug);
-        var blocked = new IfdbBlockedException("HTTP 403 challenge");
+        t.Handler.Html("search-results", Fixture.Read("challenge.html"), HttpStatusCode.Forbidden);
+        async Task Search()
+            => t.Client.LogFailure(await Assert.ThrowsAsync<IfdbBlockedException>(() => t.Client.SearchAsync("x", CancellationToken.None)), "searching");
 
-        t.Client.LogFailure(blocked, "searching");
-        t.Client.LogFailure(blocked, "searching");
-        t.Time.Advance(TimeSpan.FromMinutes(16));
-        t.Client.LogFailure(blocked, "searching");
+        await Search();
+        await Search();
+        t.Time.Advance(TimeSpan.FromMinutes(15));
+        await Search();
 
-        // The full advice twice (15 minutes apart), and a Debug line for the repeat in between.
+        // The full advice for each block, and a Debug line for the search skipped in between.
         Assert.Equal(2, t.Logger.Entries.Count(e => e.Level == LogLevel.Error));
-        Assert.Equal(1, t.Logger.Entries.Count(e => e.Level == LogLevel.Debug));
-        Assert.True(t.Logger.Has(LogLevel.Debug, "blocked the request while searching (HTTP 403 challenge)"));
+        Assert.True(t.Logger.Has(LogLevel.Debug, "skipped searching (no requests until 12:15 UTC"));
+        Assert.True(t.Logger.Has(LogLevel.Error, "won't ask again for 15 minutes"));
         Assert.True(t.Logger.Has(LogLevel.Error, "Cloudflare bot protection"));
         Assert.True(t.Logger.Has(LogLevel.Error, "#-troubleshooting"));
     }
@@ -409,6 +436,7 @@ public class IfdbClientTests
         await t.Client.SearchAsync("y", CancellationToken.None);
         t.Handler.Html("search-results", Fixture.Read("entry.html"), finalUrl: EntryUrl);
         await t.Client.SearchAsync("z", CancellationToken.None);
+        t.State.Pause(t.Time.GetUtcNow());
         t.Client.LogFailure(new IfdbBlockedException(), "a");
         t.Client.LogFailure(new IfdbBlockedException(), "b");
         t.Client.LogFailure(new OperationCanceledException(), "c");
