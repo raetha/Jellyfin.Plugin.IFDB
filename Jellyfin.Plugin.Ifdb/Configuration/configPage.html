@@ -66,7 +66,7 @@
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="AutoMatchMinimumScore">Automatic match score (0-100)</label>
                             <input id="AutoMatchMinimumScore" type="number" is="emby-input" min="0" max="100" />
-                            <div class="fieldDescription">During library scans an unidentified movie is only matched when exactly one result scores at least this much. Lower it to match more, at the risk of wrong matches.</div>
+                            <div class="fieldDescription">During library scans an unidentified movie is only matched when a single result scores at least this much, or stands out by a perfect score or the movie's year. Lower it to match more, at the risk of wrong matches.</div>
                         </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="SearchMinimumScore">Identify dialog score (0-100)</label>
@@ -124,35 +124,39 @@
                 numbers: ['AutoMatchMinimumScore', 'SearchMinimumScore', 'MaxSearchResults', 'RequestDelayMilliseconds', 'RequestTimeoutSeconds', 'CacheMinutes']
             };
 
+            // Jellyfin keeps the last few pages in the document, so fields are looked up inside this page:
+            // another plugin's settings page may use the same ids.
             document.querySelector('#IfdbConfigPage')
                 .addEventListener('pageshow', function () {
+                    var page = this;
+                    var field = function (id) { return page.querySelector('#' + id); };
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(IfdbConfig.pluginUniqueId).then(function (config) {
-                        IfdbConfig.checkboxes.forEach(function (id) { document.getElementById(id).checked = !!config[id]; });
+                        IfdbConfig.checkboxes.forEach(function (id) { field(id).checked = !!config[id]; });
                         IfdbConfig.selects.concat(IfdbConfig.texts, IfdbConfig.numbers).forEach(function (id) {
-                            document.getElementById(id).value = config[id] == null ? '' : config[id];
+                            field(id).value = config[id] == null ? '' : config[id];
                         });
                         Dashboard.hideLoadingMsg();
-                    });
+                    }, Dashboard.processErrorResponse);
                 });
 
             document.querySelector('#IfdbConfigForm')
                 .addEventListener('submit', function (e) {
                     e.preventDefault();
+                    var form = this;
+                    var field = function (id) { return form.querySelector('#' + id); };
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(IfdbConfig.pluginUniqueId).then(function (config) {
-                        IfdbConfig.checkboxes.forEach(function (id) { config[id] = document.getElementById(id).checked; });
-                        IfdbConfig.selects.concat(IfdbConfig.texts).forEach(function (id) { config[id] = document.getElementById(id).value.trim(); });
+                        IfdbConfig.checkboxes.forEach(function (id) { config[id] = field(id).checked; });
+                        IfdbConfig.selects.concat(IfdbConfig.texts).forEach(function (id) { config[id] = field(id).value.trim(); });
                         IfdbConfig.numbers.forEach(function (id) {
-                            var value = parseInt(document.getElementById(id).value, 10);
+                            var value = parseInt(field(id).value, 10);
                             if (!isNaN(value)) {
                                 config[id] = value;
                             }
                         });
-                        ApiClient.updatePluginConfiguration(IfdbConfig.pluginUniqueId, config).then(function (result) {
-                            Dashboard.processPluginConfigurationUpdateResult(result);
-                        });
-                    });
+                        return ApiClient.updatePluginConfiguration(IfdbConfig.pluginUniqueId, config);
+                    }).then(Dashboard.processPluginConfigurationUpdateResult, Dashboard.processErrorResponse);
                     return false;
                 });
         </script>

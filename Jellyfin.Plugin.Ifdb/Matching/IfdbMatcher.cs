@@ -49,8 +49,9 @@ internal static class IfdbMatcher
 
     /// <summary>
     /// Picks the result for an unidentified movie, only when the choice is unambiguous: exactly one
-    /// result at or above <paramref name="minimumScore"/>; or, when several qualify, exactly one
-    /// perfect match, or else exactly one from the movie's year.
+    /// result at or above <paramref name="minimumScore"/>; or, when several qualify, the only perfect
+    /// match, or else the only one from the movie's year among the perfect matches (among all that
+    /// qualify when none is perfect).
     /// </summary>
     /// <param name="scored">The ranked results.</param>
     /// <param name="minimumScore">The automatic-match score.</param>
@@ -71,7 +72,7 @@ internal static class IfdbMatcher
             return perfect[0];
         }
 
-        var sameYear = qualifying.Where(s => year is not null && s.Result.Year == year).ToList();
+        var sameYear = (perfect.Count > 0 ? perfect : qualifying).Where(s => year is not null && s.Result.Year == year).ToList();
         return sameYear.Count == 1 ? sameYear[0] : null;
     }
 

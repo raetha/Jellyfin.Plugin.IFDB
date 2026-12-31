@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -33,26 +34,48 @@ internal static partial class ScrapedText
     /// <returns>The cleaned text.</returns>
     public static string Clean(string text, int maxLength)
     {
-        // Entities were decoded earlier, so "&lt;img ...&gt;" in the page is a real tag by now.
-        var withoutTags = TagRegex().Replace(text, string.Empty);
-
-        var builder = new StringBuilder(withoutTags.Length);
-        foreach (var ch in withoutTags)
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
         {
-            if (ch == '\n' || !IsUnwanted(ch))
+            if (char.IsSurrogatePair(text, i))
             {
-                builder.Append(ch);
+                builder.Append(text, i, 2);
+                i++;
+            }
+            else if (text[i] == '\n' || !IsUnwanted(text[i]))
+            {
+                builder.Append(text[i]);
             }
         }
 
-        var result = builder.ToString().Trim();
-        return result.Length > maxLength ? result[..maxLength].TrimEnd() + "\u2026" : result;
+        // Entities were decoded earlier, so "&lt;img ...&gt;" in the page is a real tag by now.
+        // This comes after the characters above, which could otherwise hide a tag.
+        var result = TagRegex().Replace(builder.ToString(), string.Empty);
+        if (TagRegex().IsMatch(result))
+        {
+            // Removing a tag from inside another ("<<b>img ...>") leaves a new one. No real text
+            // looks like that, so its brackets go.
+            result = result.Replace("<", string.Empty, StringComparison.Ordinal);
+        }
+
+        result = result.Trim();
+        if (result.Length <= maxLength)
+        {
+            return result;
+        }
+
+        // Never cut between the two halves of an emoji.
+        var end = char.IsHighSurrogate(result[maxLength - 1]) ? maxLength - 1 : maxLength;
+        return result[..end].TrimEnd() + "\u2026";
     }
 
-    // Control characters break XML (NFO files); the bidirectional overrides and isolates can make
-    // displayed text read differently from what's stored.
+    // Control characters, noncharacters and unpaired halves of an emoji can't be written to XML (NFO
+    // files); the bidirectional overrides and isolates can make displayed text read differently from
+    // what's stored.
     private static bool IsUnwanted(char ch)
         => char.IsControl(ch)
+            || char.IsSurrogate(ch)
+            || ch is '\uFFFE' or '\uFFFF'
             || ch is >= '\u202A' and <= '\u202E'
             || ch is >= '\u2066' and <= '\u2069'
             || ch == '\uFEFF';

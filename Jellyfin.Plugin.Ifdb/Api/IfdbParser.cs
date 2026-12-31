@@ -14,12 +14,31 @@ namespace Jellyfin.Plugin.Ifdb.Api;
 /// <remarks>
 /// fanedit.org is a WordPress site running the JReviews directory plugin, which marks every
 /// field with a "jr&lt;Fieldname&gt;" class. Selectors follow circulon/fanedit-provider, which
-/// tracks the live site, with fallbacks for the older markup earlier versions of this plugin used.
+/// tracks the live site, with fallbacks for the site's older markup. Listings still waiting for the
+/// site's approval ("Unapproved Fanedit") use a different class for most fields, ending in "unvetted".
 /// If the site's markup changes, this is the only class that should need updating.
 /// </remarks>
 internal static partial class IfdbParser
 {
     private const string LineBreakToken = "\uE000";
+
+    // Each field's class on an approved listing, then on an unapproved one.
+    private static readonly string[] FaneditorClasses = ["jrFaneditorname", "jrFaneditornameunvetted"];
+    private static readonly string[] OriginalTitleClasses = ["jrOriginalmovietitle", "jrOriginalmovieshowunvetted"];
+    private static readonly string[] GenreClasses = ["jrGenre", "jrGenreunvetted"];
+    private static readonly string[] FaneditTypeClasses = ["jrFanedittype", "jrFanedittypeunvetted"];
+    private static readonly string[] FranchiseClasses = ["jrFranchise"];
+    private static readonly string[] ReleaseDateClasses = ["jrFaneditreleasedate", "jrFaneditreleasedateunvetted"];
+    private static readonly string[] RuntimeClasses = ["jrFaneditrunningtimemin", "jrFaneditrunningtimeunvetted"];
+    private static readonly string[] LinksClasses = ["jrAdditionallinks", "jrAdditionallinksunvetted"];
+    private static readonly string[] SynopsisClasses = ["jrBriefsynopsis", "jrSynopsisunvetted"];
+
+    // Unapproved listings spell these types their own way; one spelling keeps them one tag in Jellyfin.
+    private static readonly Dictionary<string, string> FaneditTypeSpellings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["FanFix"] = "FanFix",
+        ["FanMix"] = "FanMix",
+    };
 
     private static readonly string[] ImageSourceAttributes = ["data-jr-src", "data-src", "data-lazy-src", "src"];
 
@@ -32,6 +51,7 @@ internal static partial class IfdbParser
         "MMM d, yyyy",
         "d MMMM yyyy",
         "yyyy-MM-dd",
+        "M-d-yyyy",
         "yyyy"
     ];
 
@@ -68,8 +88,8 @@ internal static partial class IfdbParser
                 {
                     Id = id,
                     Title = title,
-                    Year = ParseDate(FieldText(container, "jrFaneditreleasedate"))?.Year,
-                    Overview = NullIfEmpty(FieldText(container, "jrBriefsynopsis")),
+                    Year = ParseDate(FieldText(container, ReleaseDateClasses))?.Year,
+                    Overview = NullIfEmpty(FieldText(container, SynopsisClasses)),
                 };
 
                 var thumb = container.SelectSingleNode(".//div[contains(@class,'jrListingThumbnail')]//img");
@@ -121,7 +141,9 @@ internal static partial class IfdbParser
     {
         // Normal Cloudflare-served pages also load /cdn-cgi/challenge-platform/ scripts, so that
         // alone means nothing; only the interstitial page has these markers and no site content.
+        // "Attention Required!" is Cloudflare's page for a request it refuses outright.
         var looksLikeChallenge = html.Contains("_cf_chl_opt", StringComparison.Ordinal)
+            || html.Contains("<title>Attention Required! | Cloudflare", StringComparison.OrdinalIgnoreCase)
             || html.Contains("<title>Just a moment", StringComparison.OrdinalIgnoreCase)
             || html.Contains("Performing security verification", StringComparison.OrdinalIgnoreCase);
 
@@ -177,23 +199,24 @@ internal static partial class IfdbParser
             Title = title,
         };
 
-        entry.Faneditors.AddRange(FieldValues(main, "jrFaneditorname"));
-        entry.OriginalTitles.AddRange(FieldValues(main, "jrOriginalmovietitle"));
-        entry.Genres.AddRange(FieldValues(main, "jrGenre"));
-        entry.FaneditTypes.AddRange(FieldValues(main, "jrFanedittype"));
-        entry.Franchises.AddRange(FieldValues(main, "jrFranchise"));
-        entry.ReleaseDate = ParseDate(FieldText(main, "jrFaneditreleasedate"));
-        entry.RuntimeMinutes = ParseLeadingInt(FieldText(main, "jrFaneditrunningtimemin"));
+        entry.Faneditors.AddRange(FieldValues(main, FaneditorClasses));
+        entry.OriginalTitles.AddRange(FieldValues(main, OriginalTitleClasses));
+        entry.Genres.AddRange(FieldValues(main, GenreClasses));
+        entry.FaneditTypes.AddRange(FieldValues(main, FaneditTypeClasses).Select(t => FaneditTypeSpellings.GetValueOrDefault(t, t)));
+        entry.Franchises.AddRange(FieldValues(main, FranchiseClasses));
+        entry.ReleaseDate = ParseDate(FieldText(main, ReleaseDateClasses));
+        entry.RuntimeMinutes = ParseLeadingInt(FieldText(main, RuntimeClasses));
 
         // The IMDb id is matched anywhere in Additional Links rather than parsed from one href,
-        // because some entries have malformed (doubled-up) links that still contain a valid id.
-        var links = FieldNode(main, "jrAdditionallinks");
+        // because some entries have malformed (doubled-up) links that still contain a valid id,
+        // and some IMDb links are typed with "Tt" or without the "tt".
+        var links = FieldNode(main, LinksClasses);
         if (links is not null)
         {
             var imdb = ImdbIdRegex().Match(links.InnerHtml);
             if (imdb.Success)
             {
-                entry.ImdbId = imdb.Value;
+                entry.ImdbId = "tt" + imdb.Groups["id"].Value;
             }
         }
 
@@ -205,7 +228,7 @@ internal static partial class IfdbParser
         entry.UserRating = ParseRating(ratings, "jrOverallUser");
 
         var synopsisScope = root.SelectSingleNode("//div[@id='fanedit-info']") ?? main;
-        entry.Synopsis = NullIfEmpty(FieldText(synopsisScope, "jrBriefsynopsis"));
+        entry.Synopsis = NullIfEmpty(FieldText(synopsisScope, SynopsisClasses));
 
         var changeRows = root.SelectNodes("//div[@id='changes']//div[contains(@class,'jrFieldRow')]");
         if (changeRows is not null)
@@ -291,13 +314,19 @@ internal static partial class IfdbParser
             var width = img?.GetAttributeValue("width", 0) ?? 0;
             var height = img?.GetAttributeValue("height", 0) ?? 0;
 
-            // Attributes on a thumbnail describe the thumbnail, so only trust them for the image itself.
-            if (width > 0 && height > 0 && string.Equals(ImageSource(img), url, StringComparison.Ordinal))
+            if (width > 0 && height > 0)
             {
-                image.Width = width;
-                image.Height = height;
+                image.AspectRatio = (double)width / height;
+
+                // A thumbnail has the full image's shape but not its size.
+                if (string.Equals(ImageSource(img), url, StringComparison.Ordinal))
+                {
+                    image.Width = width;
+                    image.Height = height;
+                }
             }
-            else
+
+            if (image.Width is null)
             {
                 // WordPress names resized copies "name-837x390.jpg" (sometimes with a "-1" de-duplication suffix).
                 var size = SizeSuffixRegex().Match(resolved);
@@ -305,6 +334,7 @@ internal static partial class IfdbParser
                 {
                     image.Width = int.Parse(size.Groups["w"].Value, CultureInfo.InvariantCulture);
                     image.Height = int.Parse(size.Groups["h"].Value, CultureInfo.InvariantCulture);
+                    image.AspectRatio = (double)image.Width.Value / image.Height.Value;
                 }
             }
 
@@ -323,7 +353,7 @@ internal static partial class IfdbParser
         Add(mainUrl, mainImg);
 
         // Photo gallery tab (cover art and similar).
-        var galleryLinks = root.SelectNodes("//div[@id='photoTab']//a[img]");
+        var galleryLinks = root.SelectNodes("//div[@id='photoTab']//a[.//img]");
         if (galleryLinks is not null)
         {
             foreach (var link in galleryLinks)
@@ -382,9 +412,9 @@ internal static partial class IfdbParser
             return null;
         }
 
-        // A block with no reviews renders "0.0" and no count; that isn't a real score.
-        var count = ParseLeadingInt(block.SelectSingleNode(".//span[contains(@class,'count')]")?.InnerText);
-        if (count is null or <= 0)
+        // A block with no reviews shows "0.0", which isn't a real score. User ratings also show how
+        // many reviews they come from; Trusted Reviewer ratings don't.
+        if (ParseLeadingInt(block.SelectSingleNode(".//span[contains(@class,'count')]")?.InnerText) == 0)
         {
             return null;
         }
@@ -398,20 +428,22 @@ internal static partial class IfdbParser
         return value;
     }
 
-    private static HtmlNode? FieldNode(HtmlNode scope, string className)
-        => scope.SelectSingleNode(".//div[contains(@class,'" + className + "')]//div[contains(@class,'jrFieldValue')]");
+    private static HtmlNode? FieldNode(HtmlNode scope, string[] classes)
+        => classes
+            .Select(c => scope.SelectSingleNode(".//div[contains(concat(' ',normalize-space(@class),' '),' " + c + " ')]//div[contains(@class,'jrFieldValue')]"))
+            .FirstOrDefault(node => node is not null);
 
-    private static string FieldText(HtmlNode scope, string className)
+    private static string FieldText(HtmlNode scope, string[] classes)
     {
-        var node = FieldNode(scope, className);
+        var node = FieldNode(scope, classes);
         return node is null ? string.Empty : MultilineText(node);
     }
 
     // Reads a multi-value field: list items when present, otherwise links, otherwise the whole text.
-    private static List<string> FieldValues(HtmlNode scope, string className)
+    private static List<string> FieldValues(HtmlNode scope, string[] classes)
     {
         var values = new List<string>();
-        var node = FieldNode(scope, className);
+        var node = FieldNode(scope, classes);
         if (node is null)
         {
             return values;
@@ -520,7 +552,7 @@ internal static partial class IfdbParser
         return doc;
     }
 
-    [GeneratedRegex(@"tt\d{7,9}")]
+    [GeneratedRegex(@"(?:imdb\.com/title/(?:tt)?|tt)(?<id>\d{7,9})", RegexOptions.IgnoreCase)]
     private static partial Regex ImdbIdRegex();
 
     [GeneratedRegex(@"\d+")]
@@ -535,7 +567,7 @@ internal static partial class IfdbParser
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
-    [GeneratedRegex(@"<br\s*/?>|</p>|</li>|</div>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<br\b[^>]*>|</p>|</li>|</div>", RegexOptions.IgnoreCase)]
     private static partial Regex BreakTagRegex();
 
     [GeneratedRegex(@"-(?<w>\d{2,5})x(?<h>\d{2,5})(?:-\d+)?\.(?:jpe?g|png|webp|gif)(?:$|\?)", RegexOptions.IgnoreCase)]

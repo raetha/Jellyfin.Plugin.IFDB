@@ -1,18 +1,20 @@
 name: 'Release'
 
 # Stable: each release is one pull request from dev into main. When it's merged, the push to
-#   main releases build.yaml's version if there's no vX.Y.Z tag for it yet: it builds plugin
+#   main releases build.yaml's version if there's no X.Y.Z tag for it yet: it builds plugin
 #   version X.Y.Z.0, creates the GitHub release with that version's CHANGELOG.md section as
 #   its notes, attaches the files and adds the version to manifest.json. The CHANGELOG.md
 #   heading must be dated ("## [2.1.0] - 2026-11-20"), so an undated version fails instead of
 #   being released. Pushes to main that don't change the version release nothing.
-#   Afterwards dev is reset to main when the two hold the same files, so the next cycle starts
+#   Afterwards dev is reset to main when everything on it was released, so the next cycle starts
 #   clean (left alone if dev already has new work).
 # Maintenance branches (jellyfin-10.11): run this workflow manually on the branch ("Run
 #   workflow"). It releases the same way, without marking the release as the latest.
-# Dev: every push to dev builds <latest release>.<run number> (2.0.0.57 is build 57 since
-#   2.0.0, on the way to build.yaml's upcoming version), replaces the rolling "dev-build"
-#   pre-release, and makes it the only entry in manifest-dev.json. Numbering from the latest
+# Dev: a push to dev that changes what's installed builds <latest release>.<n> (2.0.0.57 is build
+#   57 since 2.0.0, on the way to build.yaml's upcoming version), replaces the rolling "dev-build"
+#   pre-release, and makes it the only entry in manifest-dev.json. A push that only changes docs,
+#   tests or CI publishes nothing; run this workflow by hand on dev to publish one anyway. n is one
+#   past the last dev build (scripts/dev-version.js). Numbering from the latest
 #   release rather than the upcoming one keeps the ordering right in Jellyfin, which installs
 #   the highest version across all repositories: the next release (2.1.0.0) is higher than
 #   every dev build before it, and every dev build after a release is higher than the release.
@@ -50,26 +52,40 @@ jobs:
           persist-credentials: false
           fetch-depth: 0          # tags: dev builds are numbered from the latest release
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: scripts/package-lock.json
 
       - name: Work out version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          (cd scripts && npm ci --ignore-scripts --no-audit --no-fund)
           planned=$(grep -Po '^version:\s*"?\K[0-9.]+' build.yaml)
 
           case "$GITHUB_REF_NAME" in
             dev)
-              # Latest three-part release tag on any branch (v2.0.0); the 1.10.11 tag had four parts.
-              last=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-              base="${last#v}"
-              if [ -z "$base" ]; then
-                base="0.0.0"
+              # What's packaged or shown in Jellyfin's catalog. Any doubt (no earlier build, no
+              # comparison, too many files to list) publishes.
+              ships='^(Jellyfin\.Plugin\.Ifdb/|build\.yaml$|Directory\.Build\.props$|image\.png$)'
+              if [ "$GITHUB_EVENT_NAME" = push ]; then
+                # A release removes the dev-build tag, so the first push after one compares with that release.
+                base=$(git tag -l dev-build)
+                base=${base:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)} || base=none
+                files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
+                  --jq 'if (.files | length) >= 300 or .status == "behind" or .status == "diverged" then "*" else .files[].filename end') || files='*'
+                if [ "$files" != '*' ] && ! grep -qE "$ships" <<< "$files"; then
+                  echo "::notice::Nothing that's installed changed since $base, so there's no new one."
+                  echo "channel=skip" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
               fi
-              version="${base}.${GITHUB_RUN_NUMBER}"
+              manifest="$RUNNER_TEMP/manifest-dev.json"
+              git show origin/manifest:manifest-dev.json > "$manifest" || echo '[]' > "$manifest"
+              version=$(git tag -l | node scripts/dev-version.js "$manifest")
               echo "channel=dev" >> "$GITHUB_OUTPUT"
               echo "tag=dev-build" >> "$GITHUB_OUTPUT"
               ;;
@@ -79,13 +95,12 @@ jobs:
                 exit 1
               fi
               version="$planned"
-              tag="v${planned%.0}"
-              if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              tag="${planned%.0}"  # no leading "v" (releases up to 2.0.0 have one)
+              if git ls-remote --exit-code --tags origin "refs/tags/$tag" "refs/tags/v$tag" >/dev/null; then
                 echo "::notice::$tag is already released; nothing to publish."
                 echo "channel=skip" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              (cd scripts && npm ci --no-audit --no-fund)
               if ! date=$(node scripts/changelog.js released "$planned"); then
                 echo "::error file=CHANGELOG.md::Version ${planned%.0} isn't released yet, but its CHANGELOG.md section has no date. Date it in the release pull request."
                 exit 1
@@ -137,15 +152,15 @@ jobs:
           name: plugin
           path: dist
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: scripts/package-lock.json
 
       - name: Release notes from CHANGELOG.md
         run: |
-          (cd scripts && npm ci --no-audit --no-fund)
+          (cd scripts && npm ci --ignore-scripts --no-audit --no-fund)
           planned=$(grep -Po '^version:\s*"?\K[0-9.]+' build.yaml)
           if [ "$CHANNEL" = "stable" ]; then
             node scripts/changelog.js notes "$VERSION" > "$RUNNER_TEMP/notes.md"
@@ -158,6 +173,8 @@ jobs:
               echo
               node scripts/changelog.js notes Unreleased || node scripts/changelog.js pending "$planned" || true
             } > "$RUNNER_TEMP/notes.md"
+            # The changelog links files on main, where they land with the release; until then they're on dev.
+            sed -i -E "s#(https://(github\.com/${GITHUB_REPOSITORY}/blob|raw\.githubusercontent\.com/${GITHUB_REPOSITORY}))/main/#\1/dev/#g" "$RUNNER_TEMP/notes.md"
           fi
           cat "$RUNNER_TEMP/notes.md"
 
@@ -236,9 +253,13 @@ jobs:
           done
           exit 1
 
-  # After a release pull request is merged, dev holds the same files as main but different
-  # commits. Reset it to main so the next cycle starts clean; if dev already has new work,
-  # leave it alone (merge main into dev by hand instead).
+      - name: Remove the dev build this release replaces
+        if: env.CHANNEL == 'stable' && github.ref == 'refs/heads/main'
+        run: gh release delete dev-build --yes --cleanup-tag || true
+
+  # After a release pull request is merged, everything on dev is on main in different commits.
+  # Reset dev to main so the next cycle starts clean; if dev already has new work, leave it alone
+  # (merge main into dev by hand instead).
   sync-dev:
     name: Reset dev to main
     needs: [prepare, publish]
@@ -249,17 +270,33 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - name: Reset dev to main if they match
+      # Everything on dev was released when its files match main's, or when it's part of the pull
+      # request just merged (a release branch off dev dates the changelog on top, so its files differ).
+      - name: Reset dev to main if everything on it was released
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git rev-parse -q --verify origin/dev >/dev/null || { echo "No dev branch."; exit 0; }
+          released=false
           if git diff --quiet origin/main origin/dev; then
+            released=true
+          else
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.base.ref == "main")][0].number // empty' || true)
+            if [ -n "$pr" ] && git fetch -q origin "refs/pull/$pr/head" \
+              && git merge-base --is-ancestor origin/dev FETCH_HEAD; then
+              released=true
+            fi
+          fi
+          if [ "$released" = true ]; then
             git push --force-with-lease=dev:origin/dev origin origin/main:refs/heads/dev
             echo "dev reset to main."
           else
-            echo "::notice::dev has changes that aren't on main, so it was left as it is. Merge main into dev to bring it up to date."
+            echo "::warning::dev has changes that aren't on main, so it was left as it is. Merge main into dev to bring it up to date."
           fi
