@@ -1,7 +1,8 @@
 name: 'CI'
 
 # Builds, tests (with a 100% coverage gate) and packages the plugin on every push and pull
-# request. The release workflow calls this too, so nothing is published without passing it.
+# request, whatever it changes: `CI passed` is a required check, and dev has to stay releasable.
+# The release workflow calls this too, so nothing is published without passing it.
 #
 # The .NET SDK follows build.yaml's "framework", so the same workflow serves branches that
 # target different Jellyfin versions (net9.0 for Jellyfin 10.11, net10.0 for Jellyfin 12).
@@ -9,9 +10,6 @@ name: 'CI'
 on:
   push:
     branches: [main, dev, 'jellyfin-*']
-    paths-ignore: ['**/*.md']
-  # Pull requests always run: `CI passed` is a required check, so a pull request that only
-  # changes Markdown would otherwise never get it and couldn't merge.
   pull_request:
     branches: [main, dev, 'jellyfin-*']
   workflow_dispatch:
@@ -52,7 +50,7 @@ jobs:
           echo "sdk=${framework#net}.x" >> "$GITHUB_OUTPUT"
           echo "Plugin ${version} for ${framework}"
 
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ steps.plugin.outputs.sdk }}
 
@@ -73,20 +71,20 @@ jobs:
       - name: Coverage summary
         if: always() && hashFiles('coverage/coverage.cobertura.xml') != ''
         run: |
-          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.* >/dev/null
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.5 >/dev/null
           reportgenerator -reports:coverage/coverage.cobertura.xml -targetdir:coverage/report -reporttypes:MarkdownSummaryGithub >/dev/null
           cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: scripts/package-lock.json
 
       - name: Test release scripts
         working-directory: scripts
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm test
 
       # On dev, build.yaml holds the expected next version and its notes are under [Unreleased];
@@ -121,20 +119,20 @@ jobs:
           echo "framework=${framework}" >> "$GITHUB_OUTPUT"
           echo "sdk=${framework#net}.x" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ steps.plugin.outputs.sdk }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: scripts/package-lock.json
 
       # The plugin's own changelog (shown by Jellyfin) comes from CHANGELOG.md, not build.yaml.
       - name: Put the release notes in build.yaml
         run: |
-          (cd scripts && npm ci --no-audit --no-fund)
+          (cd scripts && npm ci --ignore-scripts --no-audit --no-fund)
           version=$(grep -Po '^version:\s*"?\K[0-9.]+' build.yaml)
           node scripts/changelog.js build-yaml "$version" build.yaml
 
@@ -147,8 +145,10 @@ jobs:
 
       - name: Checksums
         id: files
+        env:
+          ARTIFACT: ${{ steps.jprm.outputs.artifact }}
         run: |
-          zip=$(realpath "${{ steps.jprm.outputs.artifact }}")
+          zip=$(realpath "$ARTIFACT")
           mkdir -p dist
           cp "$zip" dist/
           name=$(basename "$zip")
