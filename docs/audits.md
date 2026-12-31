@@ -16,6 +16,43 @@ The `repo-review` skill has the general steps. What's particular to this repo:
 8. **The settings page** in Jellyfin's web client: light and dark, narrow, keyboard only, axe-core.
 9. **`jellyfin-10.11`:** which of the fixes users of 1.x need too.
 
+## 2026-12-31: full review
+
+Every step of the `repo-review` skill, on the whole repository at 2.0.1's development state. Pull requests 16 and 17.
+
+| Step | Outcome |
+|---|---|
+| 1. Pull requests, outdated packages | Fixed. Dependabot's four pull requests are in, with everything else outdated: xUnit 3, StyleCop.Analyzers 1.3, TimeProvider.Testing 11, setup-node 7.2, setup-dotnet 6.1, reportgenerator 5.6.5, Node 26. Nothing is held back except the Jellyfin packages, on purpose |
+| 2. Security | Fixed: hidden and nested HTML in scraped text, images redirecting to local addresses. No open Dependabot alerts, no vulnerable packages. CodeQL run locally: no security findings in the plugin; one in `compatibility.yaml` (checks out a branch it names itself) is a false positive |
+| 3. Correctness | Fixed. The plugin was built with Jellyfin 12.4's packages, so 12.0 to 12.3 refused it. 100% line and branch coverage; eight fixes were reverted one at a time and a test failed for each. CI on `dev` was green for every push since 2.0.0 |
+| 4. Tests and tooling | Fixed. The test pages were written by hand and hid parsing bugs; they now follow 13 real pages saved by circulon/fanedit-provider, and the parser reads every value its tests expect from those |
+| 5. Performance | Done, benchmark added: 18 ms to read an entry page, 34 ms to read and rank 200 results (150 KB pages). The plugin is 108 KB plus 174 KB for HtmlAgilityPack. Requests per new movie: one search, one entry, its images |
+| 6. Quality bar | 100% coverage and analyzers as errors, both kept. Jellyfin has no quality scale for plugins |
+| 7. Upstream projects | Done. Jellyfin 12.0 to 12.4: nothing the plugin uses changed. Its main branch (13) changes settings types the plugin doesn't touch. fanedit-provider now passes Cloudflare with a challenge solver, which this plugin doesn't copy |
+| 8. Translations | Not applicable: Jellyfin has no translation system for plugins, and the settings page and log are the only text |
+| 9. Documentation | Fixed: README, guide, `CLAUDE.md`, changelog, notices, settings help text and comments |
+| 10. Leftovers | Fixed: overlapping test files merged, a home-made skip attribute replaced by xUnit's own |
+| 11. Design | Done, no change proposed. The parser and the client are the two large files and each does one job |
+| 12. As users run it | Done, see below |
+| 13. `repo-workflow` | Fixed, see below |
+| 14. Release review | Done except the release itself: 2.0.1 is right (fixes only), version fields agree, the notes read as release notes |
+| 15. Record | This section |
+
+**In real servers.** The official Jellyfin 12.0.0 and 12.4.0 images, with a stand-in for fanedit.org serving the test pages: the plugin loads, is offered as metadata and image provider, matches a file by name, and fills in title, year, critic rating, genres, tags, fan editor, trailers, IFDB id and link, poster, backdrop, thumbnail and the NFO file. Identify lists its results. Version 2.0.0 is refused by 12.0.0, as reported.
+
+**The settings page** in Jellyfin 12.4's web client (Chromium): axe-core finds nothing at 320, 360 and 1280 pixels, in light and dark; nothing overflows there, at 200% text size or in forced colors; every field is reached in order with the keyboard and shows focus; changing a field saves nothing until Save; a value out of range is refused, a blank number keeps the old one, and a server error is shown. Not tried with a real screen reader.
+
+**Not checked:** the real fanedit.org, which refuses automated requests, so how its pages look today is only known from the saved ones.
+
+**`repo-workflow` differences found:** dev builds were numbered by workflow run and published for docs changes too (now counted, and only for what's installed); no test over the workflows (added); `dev` wasn't reset after a release from a release branch (now is); values pasted into scripts (now through the environment); hard-wrapped Markdown (reflowed). Dev builds are numbered from the latest release and not as `-dev.<n>`, because Jellyfin only orders four plain numbers, and releases go into a plugin repository manifest: the skill's Jellyfin notes ask for both.
+
+**`jellyfin-10.11` needs the same fixes.** 1.11.0 was built with 10.11.11 and doesn't load on 10.11.0. With `dev`'s plugin code and tests, `net9.0` and the 10.11.0 packages, all tests pass and a real 10.11.0 server scans a movie with the same result as 12. Nothing was pushed there.
+
+**Set aside:**
+- Refusing local addresses when connecting, not only by name: a public name that points at a private address, or a redirect, is still contacted (its answer is thrown away). Needs its own HTTP handler, for a site that would have to be hostile.
+- A page with elements nested 50,000 deep takes most of a minute to parse. No real page comes near that.
+- Cached pages stay in memory until they're replaced: at most about 30 MB in a long scan.
+
 ## 2026-11-02: repo workflow applied
 
 - Added `CLAUDE.md`, `docs/development.md` (moved from the README's Development section), `CONTRIBUTING.md` and this file.
