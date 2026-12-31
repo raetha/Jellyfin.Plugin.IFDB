@@ -83,13 +83,17 @@ public class IfdbRequestStateTests
         => Assert.Same(IfdbRequestState.Shared, IfdbRequestState.Shared);
 
     [Fact]
-    public void BlockedWarningIsClaimedOncePerInterval()
+    public void EachPauseHasOneWarningToClaim()
     {
         using var state = new IfdbRequestState();
-        var interval = TimeSpan.FromMinutes(15);
+        Assert.False(state.TryClaimBlockedWarning());
 
-        Assert.True(state.TryClaimBlockedWarning(Now, interval));
-        Assert.False(state.TryClaimBlockedWarning(Now.AddMinutes(14), interval));
-        Assert.True(state.TryClaimBlockedWarning(Now.AddMinutes(15), interval));
+        state.Pause(Now);
+        Assert.Equal(Now, state.PausedUntil);
+        Assert.True(state.TryClaimBlockedWarning());
+        Assert.False(state.TryClaimBlockedWarning());
+
+        state.Pause(Now.AddMinutes(15));
+        Assert.True(state.TryClaimBlockedWarning());
     }
 }

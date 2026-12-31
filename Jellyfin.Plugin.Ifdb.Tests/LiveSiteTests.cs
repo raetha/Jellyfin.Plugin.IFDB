@@ -17,11 +17,13 @@ namespace Jellyfin.Plugin.Ifdb.Tests;
 /// IFDB_USER_AGENT overrides the User-Agent. A failure means the site changed its layout, an entry
 /// changed, or its bot protection blocked the request (the exception says which).
 /// </summary>
-public sealed class LiveSiteTests : IDisposable
+public class LiveSiteTests
 {
     private const string SkipReason = "Live fanedit.org test; set IFDB_LIVE_TESTS=1 to run.";
 
-    private readonly IfdbRequestState _state = new();
+    // Shared by the tests, as it is on a server, so their requests are spaced out like the plugin's.
+    private static readonly IfdbRequestState State = new();
+
     private readonly IfdbClient _client;
 
     public LiveSiteTests()
@@ -32,13 +34,11 @@ public sealed class LiveSiteTests : IDisposable
         {
             UserAgent = Environment.GetEnvironmentVariable("IFDB_USER_AGENT") ?? string.Empty,
         };
-        _client = new IfdbClient(factory, new ListLogger(), () => config, _state, TimeProvider.System);
+        _client = new IfdbClient(factory, new ListLogger(), () => config, State, TimeProvider.System);
     }
 
     // Normal builds never depend on the site, or on its bot protection.
     public static bool Enabled => Environment.GetEnvironmentVariable("IFDB_LIVE_TESTS") == "1";
-
-    public void Dispose() => _state.Dispose();
 
     [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]
     public async Task HobbitBookEditIsFoundAndMatchedAutomatically()

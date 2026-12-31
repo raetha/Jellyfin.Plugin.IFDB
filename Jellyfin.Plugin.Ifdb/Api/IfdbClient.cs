@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -36,7 +37,8 @@ internal sealed class IfdbClient
     // Posters and cover art are rarely over a few MB.
     private const int MaxImageBytes = 20 * 1024 * 1024;
 
-    private static readonly TimeSpan BlockedWarningInterval = TimeSpan.FromMinutes(15);
+    // How long to leave fanedit.org alone after it blocks a request.
+    private static readonly TimeSpan BlockedPause = TimeSpan.FromMinutes(15);
 
     private static readonly string DefaultUserAgent =
         "Jellyfin-IFDB/" + typeof(IfdbClient).Assembly.GetName().Version!.ToString(3) + " (+" + Constants.ProjectUrl + ")";
@@ -252,8 +254,8 @@ internal sealed class IfdbClient
     }
 
     /// <summary>
-    /// Logs a failed fanedit.org call. Bot-protection blocks get one clear error every 15 minutes,
-    /// rather than one per item during a library scan; the rest are logged at Debug.
+    /// Logs a failed fanedit.org call. A bot-protection block gets one clear error; the calls
+    /// skipped during the pause that follows, often one per item in a library scan, only Debug lines.
     /// </summary>
     /// <param name="exception">The failure.</param>
     /// <param name="action">What was being done, for the message.</param>
@@ -261,23 +263,23 @@ internal sealed class IfdbClient
     {
         switch (exception)
         {
-            case IfdbBlockedException when _state.TryClaimBlockedWarning(_time.GetUtcNow(), BlockedWarningInterval):
+            case IfdbBlockedException when _state.TryClaimBlockedWarning():
                 if (_logger.IsEnabled(LogLevel.Error))
                 {
                     _logger.LogError(
-                        "IFDB: fanedit.org blocked the request while {Action} ({Reason}). Its Cloudflare bot protection is refusing automated requests (User-Agent {UserAgent}). Further blocks in the next 15 minutes are only logged at Debug level. See {Help}",
+                        "IFDB: fanedit.org blocked the request while {Action} ({Reason}). Its Cloudflare bot protection is refusing automated requests (User-Agent {UserAgent}). The plugin won't ask again for {Minutes} minutes, and movies scanned until then get nothing from IFDB. See {Help}",
                         action,
                         exception.Message,
                         UserAgent,
+                        BlockedPause.TotalMinutes,
                         Constants.ProjectUrl + "#-troubleshooting");
                 }
 
                 break;
             case IfdbBlockedException:
-                // The full explanation is logged at most every 15 minutes; the rest only at Debug.
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    _logger.LogDebug("IFDB: fanedit.org blocked the request while {Action} ({Reason})", action, exception.Message);
+                    _logger.LogDebug("IFDB: skipped {Action} ({Reason})", action, exception.Message);
                 }
 
                 break;
@@ -374,6 +376,13 @@ internal sealed class IfdbClient
         await _state.RequestGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            // Requests already in the queue when one is blocked aren't sent either.
+            var pausedUntil = _state.PausedUntil;
+            if (_time.GetUtcNow() < pausedUntil)
+            {
+                throw new IfdbBlockedException("no requests until " + pausedUntil.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture) + ", because fanedit.org blocked one");
+            }
+
             var delay = TimeSpan.FromMilliseconds(Math.Clamp(config.RequestDelayMilliseconds, 0, 60000));
             var wait = _state.LastRequest + delay - _time.GetUtcNow();
             if (wait > TimeSpan.Zero)
@@ -397,6 +406,7 @@ internal sealed class IfdbClient
 
             if (response.Headers.Contains("cf-mitigated") || IfdbParser.IsChallengePage(html))
             {
+                _state.Pause(_time.GetUtcNow() + BlockedPause);
                 throw new IfdbBlockedException("HTTP " + (int)response.StatusCode + " bot-protection challenge for " + url);
             }
 

@@ -42,7 +42,7 @@ Every step of the `repo-review` skill, on the whole repository at 2.0.1's develo
 
 **The settings page** in Jellyfin 12.4's web client (Chromium): axe-core finds nothing at 320, 360 and 1280 pixels, in light and dark; nothing overflows there, at 200% text size or in forced colors; every field is reached in order with the keyboard and shows focus; changing a field saves nothing until Save; a value out of range is refused, a blank number keeps the old one, and a server error is shown. Not tried with a real screen reader.
 
-**Not checked:** the real fanedit.org, which refuses automated requests, so how its pages look today is only known from the saved ones.
+**The real fanedit.org** answers the first request from an address and challenges the next, 1 or 15 seconds later (seen in the weekly checks since December 21, and tried twice for this review). So the new parser has read one real search page, and the entry page was last read by the live test on December 28. The rest is only known from the saved pages. The plugin now pauses for 15 minutes after a block, as the owner asked.
 
 **`repo-workflow` differences found:** dev builds were numbered by workflow run and published for docs changes too (now counted, and only for what's installed); no test over the workflows (added); `dev` wasn't reset after a release from a release branch (now is); values pasted into scripts (now through the environment); hard-wrapped Markdown (reflowed). Dev builds are numbered from the latest release and not as `-dev.<n>`, because Jellyfin only orders four plain numbers, and releases go into a plugin repository manifest: the skill's Jellyfin notes ask for both.
 
