@@ -17,6 +17,14 @@ public class ParserEdgeTests
         return entry;
     }
 
+    // A minimal entry with these extra elements in its main area.
+    private static IfdbEntry Parse(string body)
+        => IfdbParser.ParseEntry(
+            "<html><body><div id=\"primary\"><h1><span itemprop=\"headline\">X</span></h1>"
+            + "<div class=\"jrGenre\"><div class=\"jrFieldValue\">Drama</div></div>"
+            + body + "</div></body></html>",
+            PageUrl)!;
+
     [Fact]
     public void TitleFallsBackToTheCompareCheckbox()
         => Assert.Equal("Edge & Case Edit", Edge().Title);
@@ -105,10 +113,10 @@ public class ParserEdgeTests
         var entry = new IfdbEntry();
         Assert.Null(entry.PosterUrl);
 
-        entry.Images.Add(new IfdbImage { Url = "wide", Width = 800, Height = 300 });
+        entry.Images.Add(new IfdbImage { Url = "wide", AspectRatio = 800d / 300 });
         Assert.Equal("wide", entry.PosterUrl);
 
-        entry.Images.Add(new IfdbImage { Url = "tall", Width = 300, Height = 450 });
+        entry.Images.Add(new IfdbImage { Url = "tall", AspectRatio = 300d / 450 });
         Assert.Equal("tall", entry.PosterUrl);
     }
 
@@ -186,6 +194,13 @@ public class ParserEdgeTests
     public void PagesWithFieldsButNoTitleAreNotEntries()
         => Assert.Null(IfdbParser.ParseEntry("<div id=\"primary\"><div class=\"jrFieldValue\">x</div></div>", PageUrl));
 
+    [Theory]
+    [InlineData("width=\"300\"")]
+    [InlineData("height=\"200\"")]
+    [InlineData("width=\"300\" height=\"0\"")]
+    public void HalfAThumbnailSizeGivesNoShape(string size)
+        => Assert.Null(Assert.Single(Parse("<div class=\"jrListingMainImage\"><a href=\"/full.jpg\"><img src=\"/thumb.jpg\" " + size + "></a></div>").Images).AspectRatio);
+
     [Fact]
     public void MainImageLinkWithoutAnImageElementIsUsed()
     {
@@ -234,4 +249,52 @@ public class ParserEdgeTests
                 || i.Url.Contains("192.168.", StringComparison.Ordinal)
                 || i.Url.StartsWith("file:", StringComparison.Ordinal)
                 || i.Url.Contains("nas.local", StringComparison.Ordinal));
+
+    [Fact]
+    public void AdditionalLinksWithoutAnImdbLinkLeaveTheIdEmpty()
+        => Assert.Null(Parse("<div class=\"jrAdditionallinks\"><div class=\"jrFieldValue\"><a href=\"https://example.com/\">Site</a></div></div>").ImdbId);
+
+    [Fact]
+    public void RatingsOutsideTheMainAreaAreUsedWhenItHasNone()
+    {
+        var entry = IfdbParser.ParseEntry(
+            """
+            <html><body>
+            <div id="primary"><h1><span itemprop="headline">X</span></h1>
+            <div class="jrGenre"><div class="jrFieldValue">Drama</div></div></div>
+            <div class="jrOverallRatings"><div class="jrOverallUser">
+              <span class="jrRatingValue"><span>8.5</span></span><span class="count">3</span></div></div>
+            </body></html>
+            """,
+            PageUrl)!;
+
+        Assert.Equal(8.5f, entry.UserRating);
+    }
+
+    [Fact]
+    public void NoRatingsAnywhereLeavesThemEmpty()
+    {
+        var entry = Parse(string.Empty);
+
+        Assert.Null(entry.UserRating);
+        Assert.Null(entry.TrustedReviewerRating);
+    }
+
+    [Fact]
+    public void RatingWithZeroReviewsIsIgnored()
+        => Assert.Null(Parse("<div class=\"jrOverallRatings\"><div class=\"jrOverallUser\"><span class=\"jrRatingValue\"><span>7.0</span></span><span class=\"count\">0</span></div></div>").UserRating);
+
+    [Theory]
+    [InlineData("/", null)]
+    [InlineData("2001/12", 2001)]
+    [InlineData("1999/2001", 2001)]
+    public void SlashedDates(string text, int? year)
+        => Assert.Equal(year, IfdbParser.ParseDate(text)?.Year);
+
+    [Theory]
+    [InlineData("https://www.imdb.com/title/0086336/", "tt0086336")]
+    [InlineData("https://www.imdb.com/title/Tt9208876/", "tt9208876")]
+    [InlineData("https://example.com/tt0088763", "tt0088763")]
+    public void MistypedImdbLinksStillGiveTheId(string href, string expected)
+        => Assert.Equal(expected, Parse("<div class=\"jrAdditionallinks jrFieldRow\"><div class=\"jrFieldValue\"><a href=\"" + href + "\">IMDb</a></div></div>").ImdbId);
 }

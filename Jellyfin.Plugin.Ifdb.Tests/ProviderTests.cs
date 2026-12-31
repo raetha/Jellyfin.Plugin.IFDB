@@ -305,4 +305,16 @@ public class ProviderTests
         Assert.True(externalId.Supports(new Movie()));
         Assert.False(externalId.Supports(new Series()));
     }
+
+    [Fact]
+    public async Task NameParserReturningNothingFallsBackToTheRawName()
+    {
+        using var t = new TestClient();
+        var library = Substitute.For<ILibraryManager>();
+        library.ParseName(Arg.Any<string>()).Returns((ItemLookupInfo)null!);
+        var provider = new IfdbMovieProvider(t.Client, library, t.Logger, () => t.Config);
+        t.Handler.Html("keywords=Hobbit&", Fixture.Read("search.html"));
+
+        Assert.NotEmpty(await provider.GetSearchResults(new MovieInfo { Name = "Hobbit" }, CancellationToken.None));
+    }
 }
