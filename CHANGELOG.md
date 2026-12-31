@@ -4,13 +4,33 @@ All notable changes to the IFDB plugin. Each version's section here becomes its 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Jellyfin shows them with a fourth `.0` (2.0.0 is `2.0.0.0`). Development builds use the fourth number as a build number since the latest release (`2.0.0.12` is build 12 since 2.0.0) and are published in a separate plugin repository.
 
-## [1.11.1] - Unreleased
+## [1.11.1] - 2026-12-31
+
+The same fixes as version 2.0.1, for Jellyfin 10.11. fanedit.org still refuses the plugin's requests (see the known issue under 1.11.0), so most of them only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
 
 ### Changed
 - Updated the HtmlAgilityPack page-parsing library to 1.13.
 
-### Behind the scenes
-- More thorough tests, current GitHub Actions versions, and CodeQL fixes in the release scripts (the same as 2.0.1).
+### Fixed
+- **The plugin loads on every Jellyfin 10.11 server.** Version 1.11.0 was offered to all of them but only loaded on 10.11.11 or newer; on older ones Jellyfin marked it as not supported.
+- Trusted Reviewer ratings are read again. fanedit.org doesn't show how many reviews they come from, and the plugin took that as no rating.
+- Pictures from a fanedit's photo gallery are found again. Printable disc covers are listed after the posters, so Jellyfin doesn't pick one by itself.
+- Unapproved fanedits get their synopsis, running time and original title, which fanedit.org marks up differently for them. Their "Fanfix" and "Fanmix" types use the same tags as everyone else's "FanFix" and "FanMix".
+- IMDb links typed with "Tt" or without the "tt", release dates like 10-29-2024 and trailers added as a whole YouTube link are understood.
+- A short title no longer matches words it's only part of ("Heat" in "Theatrical"), the same installment written differently ("Rocky 5" and "Rocky V") counts as the same, and titles in other alphabets can match.
+- When several fanedits match a title perfectly and none is from the movie's year, a weaker match from that year is no longer picked instead.
+- Images are asked for only in formats the plugin accepts, so a site that offers AVIF doesn't get it refused.
+- A very long description cut in the middle of an emoji could stop Jellyfin from writing the movie's NFO file.
+- Failed requests are spaced out like the others, and an error from fanedit.org is never kept in the cache.
+- The settings page can't mix up its fields with another plugin's, and shows an error instead of loading forever when the server can't be reached.
+
+### Security
+- HTML hidden inside other HTML, or behind invisible characters, is also removed from fanedit.org's text.
+- An image whose address redirects to a local-network address is refused.
+
+### Internal
+- The plugin code, tests, release scripts and workflows are the same as 2.0.1's, built with the oldest Jellyfin 10.11 and exact package versions.
+- The license names the copyright holder as Elias Hunt (raetha), and the third-party notices cover the title matching, page parsing and packaged library too.
 
 ## [1.11.0] - 2026-10-30
 
@@ -56,6 +76,6 @@ The last version for Jellyfin 10.11. Jellyfin 12 servers are offered version 2.0
 
 - First release, for Jellyfin 10.11: searches fanedit.org by title and fetches the faneditor, genres, rating, year, summary and poster.
 
-[1.11.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.11.0...jellyfin-10.11
+[1.11.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.11.0...1.11.1
 [1.11.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v1.11.0
 [1.10.11]: https://github.com/raetha/Jellyfin.Plugin.IFDB/releases/tag/v1.10.11.0

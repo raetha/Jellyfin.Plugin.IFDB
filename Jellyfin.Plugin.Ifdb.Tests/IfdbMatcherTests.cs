@@ -110,4 +110,12 @@ public class IfdbMatcherTests
         Assert.Equal(10, IfdbMatcher.PickSearchResults(scored, 60).Count);
         Assert.Equal(12, IfdbMatcher.PickSearchResults(scored, -5).Count);
     }
+
+    [Fact]
+    public void AutomaticMatchOnTheYearStaysWithinThePerfectScores()
+    {
+        Assert.Null(IfdbMatcher.PickAutomaticMatch([Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2020)], 90, 2020));
+        Assert.Equal("b", IfdbMatcher.PickAutomaticMatch([Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
+        Assert.Equal("c", IfdbMatcher.PickAutomaticMatch([Scored("a", 95, 2019), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
+    }
 }

@@ -19,6 +19,8 @@ namespace Jellyfin.Plugin.Ifdb.Tests;
 /// </summary>
 public sealed class LiveSiteTests : IDisposable
 {
+    private const string SkipReason = "Live fanedit.org test; set IFDB_LIVE_TESTS=1 to run.";
+
     private readonly IfdbRequestState _state = new();
     private readonly IfdbClient _client;
 
@@ -33,9 +35,12 @@ public sealed class LiveSiteTests : IDisposable
         _client = new IfdbClient(factory, new ListLogger(), () => config, _state, TimeProvider.System);
     }
 
+    // Normal builds never depend on the site, or on its bot protection.
+    public static bool Enabled => Environment.GetEnvironmentVariable("IFDB_LIVE_TESTS") == "1";
+
     public void Dispose() => _state.Dispose();
 
-    [LiveFact]
+    [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]
     public async Task HobbitBookEditIsFoundAndMatchedAutomatically()
     {
         var scored = await IfdbMatcher.SearchAsync(_client, "M4's The Hobbit Book Edit", CancellationToken.None);
@@ -44,7 +49,7 @@ public sealed class LiveSiteTests : IDisposable
         Assert.Equal("m4s-the-hobbit-book-edit", IfdbMatcher.PickAutomaticMatch(scored, 90, null)?.Result.Id);
     }
 
-    [LiveFact]
+    [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]
     public async Task HobbitBookEditDetailsAreRead()
     {
         var entry = await _client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None);
@@ -56,7 +61,7 @@ public sealed class LiveSiteTests : IDisposable
         Assert.NotEmpty(entry.Images);
     }
 
-    [LiveFact]
+    [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]
     public async Task BroadSearchListsManyReadableResults()
     {
         var results = await _client.SearchAsync("star wars", CancellationToken.None);
@@ -69,7 +74,7 @@ public sealed class LiveSiteTests : IDisposable
         });
     }
 
-    [LiveFact]
+    [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]
     public async Task UnknownTitleFindsNothing()
         => Assert.Empty(await _client.SearchAsync("zzqx no such fanedit title zzqx", CancellationToken.None));
 }

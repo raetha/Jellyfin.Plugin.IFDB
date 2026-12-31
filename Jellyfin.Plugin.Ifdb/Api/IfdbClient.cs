@@ -25,7 +25,10 @@ namespace Jellyfin.Plugin.Ifdb.Api;
 internal sealed class IfdbClient
 {
     private const string HtmlAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
-    private const string ImageAccept = "image/avif,image/webp,image/*,*/*;q=0.8";
+
+    // Only the formats ImageSniffer accepts, so a server that picks a format from this list
+    // doesn't send one (such as AVIF) that would then be refused.
+    private const string ImageAccept = "image/webp,image/jpeg,image/png,image/gif";
 
     // fanedit.org pages are around 150 KB; anything far bigger isn't a page we want.
     private const int MaxPageBytes = 5 * 1024 * 1024;
@@ -91,7 +94,7 @@ internal sealed class IfdbClient
         var config = _configuration();
         var url = IfdbUrls.BuildSearchUrl(config.BaseUrl, keywords, config.MatchType);
         var page = await GetPageAsync(url, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(page, url);
+        EnsureFound(page, url);
 
         // A single exact-title match redirects straight to that entry's page.
         if (!IfdbUrls.IsSearchUrl(page.FinalUrl))
@@ -156,7 +159,7 @@ internal sealed class IfdbClient
         cancellationToken.ThrowIfCancellationRequested();
         var url = IfdbUrls.BuildEntryUrl(_configuration().BaseUrl, id);
         var page = await GetPageAsync(url, cancellationToken).ConfigureAwait(false);
-        if (page.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        if (IsMissing(page.StatusCode))
         {
             if (_logger.IsEnabled(LogLevel.Warning))
             {
@@ -166,7 +169,6 @@ internal sealed class IfdbClient
             return null;
         }
 
-        EnsureSuccess(page, url);
         var entry = IfdbParser.ParseEntry(page.Html, page.FinalUrl);
         if (entry is null)
         {
@@ -202,6 +204,11 @@ internal sealed class IfdbClient
             throw new ArgumentException("Only http(s) images on public hosts are downloaded: " + url, nameof(url));
         }
 
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("IFDB: downloading image {Url}", url);
+        }
+
         using var request = CreateRequest(url, ImageAccept);
         using var response = await _httpClientFactory.CreateClient(NamedClient.Default)
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -209,6 +216,13 @@ internal sealed class IfdbClient
         if (!response.IsSuccessStatusCode)
         {
             return new HttpResponseMessage(response.StatusCode) { RequestMessage = new HttpRequestMessage(HttpMethod.Get, uri) };
+        }
+
+        // HttpClient has already followed any redirects.
+        var finalUri = response.RequestMessage!.RequestUri!;
+        if (!IfdbUrls.IsPublicWebUrl(finalUri))
+        {
+            return RejectImage(uri, "redirected to " + finalUri.Host + ", which isn't a public address");
         }
 
         byte[] bytes;
@@ -233,7 +247,7 @@ internal sealed class IfdbClient
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = content,
-            RequestMessage = new HttpRequestMessage(HttpMethod.Get, response.RequestMessage!.RequestUri),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, finalUri),
         };
     }
 
@@ -290,13 +304,18 @@ internal sealed class IfdbClient
             Overview = entry.Synopsis,
         };
 
-    private static void EnsureSuccess(IfdbPage page, string url)
+    private static bool IsMissing(HttpStatusCode status) => status is HttpStatusCode.NotFound or HttpStatusCode.Gone;
+
+    private static void EnsureFound(IfdbPage page, string url)
     {
-        if ((int)page.StatusCode is < 200 or > 299)
+        if (IsMissing(page.StatusCode))
         {
-            throw new HttpRequestException("fanedit.org returned HTTP " + (int)page.StatusCode + " for " + url, null, page.StatusCode);
+            throw FailedStatus(page.StatusCode, url);
         }
     }
+
+    private static HttpRequestException FailedStatus(HttpStatusCode status, string url)
+        => new("fanedit.org returned HTTP " + (int)status + " for " + url, null, status);
 
     private HttpRequestMessage CreateRequest(string url, string accept)
     {
@@ -336,14 +355,6 @@ internal sealed class IfdbClient
             throw;
         }
 
-        // Server errors are worth retrying soon, so only pages and missing entries stay cached.
-        var cacheable = page.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone || (int)page.StatusCode is >= 200 and <= 299;
-        if (!cacheable)
-        {
-            _state.RemovePage(url);
-            return page;
-        }
-
         // Also cache an entry page under the address a redirect led to, so a later lookup by id reuses it.
         var finalUrl = page.FinalUrl.ToString();
         if (cacheFor > TimeSpan.Zero && !string.Equals(finalUrl, url, StringComparison.Ordinal))
@@ -354,6 +365,8 @@ internal sealed class IfdbClient
         return page;
     }
 
+    // Fails for anything but a page or a missing entry: a failed fetch is never served from the
+    // cache, even when the caller that started it has given up waiting.
     private async Task<IfdbPage> FetchAsync(string url, PluginConfiguration config)
     {
         // Waiting in the queue doesn't count toward the timeout: during a big scan the queue can be
@@ -381,11 +394,15 @@ internal sealed class IfdbClient
                 .ConfigureAwait(false);
             var bytes = await ReadLimitedAsync(response.Content, MaxPageBytes, "page", url, timeout.Token).ConfigureAwait(false);
             var html = DecodeText(bytes);
-            _state.LastRequest = _time.GetUtcNow();
 
             if (response.Headers.Contains("cf-mitigated") || IfdbParser.IsChallengePage(html))
             {
                 throw new IfdbBlockedException("HTTP " + (int)response.StatusCode + " bot-protection challenge for " + url);
+            }
+
+            if (!response.IsSuccessStatusCode && !IsMissing(response.StatusCode))
+            {
+                throw FailedStatus(response.StatusCode, url);
             }
 
             // HttpClient always sets RequestMessage to the last request it sent, after any redirects.
@@ -393,6 +410,8 @@ internal sealed class IfdbClient
         }
         finally
         {
+            // Failed requests are spaced out too: a site that's struggling needs it most.
+            _state.LastRequest = _time.GetUtcNow();
             _state.RequestGate.Release();
         }
     }

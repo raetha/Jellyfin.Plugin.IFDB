@@ -72,7 +72,7 @@ public class IfdbClientTests
         var result = Assert.Single(results);
         Assert.Equal("m4s-the-hobbit-book-edit", result.Id);
         Assert.Equal(2015, result.Year);
-        Assert.Equal("https://fanedit.org/wp-content/uploads/2016/01/hobbit-cover.jpg", result.ImageUrl);
+        Assert.Equal("https://ifdbphoto.tor1.cdn.digitaloceanspaces.com/original/2c/7f/a9/hobbit-cover-25-1742633521.jpg", result.ImageUrl);
         Assert.Equal("A tighter, book-faithful Hobbit in one sitting.", result.Overview);
     }
 
@@ -334,7 +334,7 @@ public class IfdbClientTests
 
         // The second waits for the delay, which only passes when the clock moves.
         var second = t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None);
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.False(second.IsCompleted);
         Assert.Equal(1, t.Handler.RequestCount);
 
@@ -352,10 +352,13 @@ public class IfdbClientTests
         using var response = await t.Client.GetImageResponseAsync("https://fanedit.org/cover.jpg", CancellationToken.None);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(TestImages.Jpeg, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(TestImages.Jpeg, await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         var request = Assert.Single(t.Handler.Requests);
         Assert.StartsWith("Jellyfin-IFDB/", request.Headers.UserAgent.ToString(), StringComparison.Ordinal);
-        Assert.Contains("image/", request.Headers.Accept.ToString(), StringComparison.Ordinal);
+
+        // Exactly the formats that are accepted, so a server that picks one never sends another.
+        Assert.Equal("image/webp,image/jpeg,image/png,image/gif", request.Headers.Accept.ToString());
+        Assert.True(t.Logger.Has(LogLevel.Debug, "downloading image https://fanedit.org/cover.jpg"));
     }
 
     [Fact]
@@ -439,5 +442,199 @@ public class IfdbClientTests
         Assert.True(t.Logger.Has(LogLevel.Debug, "found no results (HTTP 200"));
         Assert.True(t.Logger.Has(LogLevel.Debug, "page title: Search results - Internet Fanedit Database"));
         Assert.True(t.Logger.Has(LogLevel.Debug, "IFDB search for one found 1 result"));
+    }
+
+    [Fact]
+    public async Task RedirectsAndInformationalResponsesAreErrorsAndNotCached()
+    {
+        using var t = new TestClient();
+        t.Handler.Html("moved", string.Empty, HttpStatusCode.Found);
+        t.Handler.Html("odd", string.Empty, (HttpStatusCode)199);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.GetEntryAsync("moved", CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.GetEntryAsync("odd", CancellationToken.None));
+        Assert.Equal(0, t.State.CachedPageCount);
+    }
+
+    [Fact]
+    public void NullUserAgentSettingUsesTheDefault()
+    {
+        using var t = new TestClient(new PluginConfiguration { UserAgent = null! });
+
+        Assert.StartsWith("Jellyfin-IFDB/", t.Client.UserAgent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RedirectedSearchWithoutAReleaseDateHasNoYear()
+    {
+        using var t = new TestClient();
+        t.Handler.Html("search-results", Fixture.Read("entry-h1.html"), finalUrl: "https://fanedit.org/plain-heading-edit/");
+
+        var result = Assert.Single(await t.Client.SearchAsync("Plain Heading Edit", CancellationToken.None));
+
+        Assert.Null(result.Year);
+        Assert.Null(result.ImageUrl);
+    }
+
+    [Theory]
+    [InlineData("http://192.168.1.10/poster.jpg")]
+    [InlineData("not a url")]
+    public async Task ImageDownloadsToPrivateAddressesAreRefused(string url)
+    {
+        using var t = new TestClient();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => t.Client.GetImageResponseAsync(url, CancellationToken.None));
+        Assert.Equal(0, t.Handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task GoneEntriesAreTreatedAsMissingAndCached()
+    {
+        using var t = new TestClient();
+        t.Handler.Html("removed-edit", "gone", HttpStatusCode.Gone);
+
+        Assert.Null(await t.Client.GetEntryAsync("removed-edit", CancellationToken.None));
+        Assert.Equal(1, t.State.CachedPageCount);
+    }
+
+    [Fact]
+    public async Task OversizedPagesAreRefusedByLength()
+    {
+        using var t = new TestClient();
+        t.Handler.Route(
+            uri => uri.AbsoluteUri.Contains("huge", StringComparison.Ordinal),
+            (request, _) =>
+            {
+                var response = FakeHttpHandler.Response(request, "x");
+                response.Content.Headers.ContentLength = 6 * 1024 * 1024;
+                return Task.FromResult(response);
+            });
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.GetEntryAsync("huge", CancellationToken.None));
+        Assert.Contains("too large", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OversizedPagesAreRefusedWhileReading()
+    {
+        using var t = new TestClient();
+        t.Handler.Route(
+            uri => uri.AbsoluteUri.Contains("huge", StringComparison.Ordinal),
+            (request, _) =>
+            {
+                var response = FakeHttpHandler.Response(request, string.Empty);
+                response.Content = new StreamContent(new UnknownLengthStream(new byte[(5 * 1024 * 1024) + 1]));
+                return Task.FromResult(response);
+            });
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.GetEntryAsync("huge", CancellationToken.None));
+        Assert.Contains("larger than", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PagesWithAByteOrderMarkAreDecoded()
+    {
+        using var t = new TestClient();
+        var html = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(Fixture.Read("entry.html"))).ToArray();
+        t.Handler.Route(
+            uri => uri.AbsoluteUri.Contains("bom-edit", StringComparison.Ordinal),
+            (request, _) =>
+            {
+                var response = FakeHttpHandler.Response(request, string.Empty);
+                response.Content = new ByteArrayContent(html);
+                return Task.FromResult(response);
+            });
+
+        var entry = await t.Client.GetEntryAsync("bom-edit", CancellationToken.None);
+
+        Assert.Equal("M4\u2019s The Hobbit Book Edit", entry!.Title);
+    }
+
+    [Fact]
+    public async Task TimeSpentQueuedDoesntCountTowardTheTimeout()
+    {
+        using var t = new TestClient(new PluginConfiguration { RequestDelayMilliseconds = 0, RequestTimeoutSeconds = 5, CacheMinutes = 0 });
+        var release = new TaskCompletionSource();
+        t.Handler.Route(
+            uri => uri.AbsoluteUri.Contains("slow-edit", StringComparison.Ordinal),
+            async (request, token) =>
+            {
+                await release.Task.WaitAsync(token);
+                return FakeHttpHandler.Response(request, Fixture.Read("entry.html"));
+            });
+        t.Handler.Html("queued-edit", Fixture.Read("entry.html"));
+
+        var slow = t.Client.GetEntryAsync("slow-edit", CancellationToken.None);
+        var queued = t.Client.GetEntryAsync("queued-edit", CancellationToken.None);
+
+        // Four seconds pass with the second request queued behind the first. Together that's more
+        // than the 5 second timeout, but the second request's clock only starts once it's sent.
+        t.Time.Advance(TimeSpan.FromSeconds(4));
+        release.SetResult();
+        Assert.NotNull(await slow);
+
+        t.Time.Advance(TimeSpan.FromSeconds(4));
+        Assert.NotNull(await queued);
+    }
+
+    // A response body whose length isn't known up front, like a chunked download.
+    private sealed class UnknownLengthStream : System.IO.MemoryStream
+    {
+        public UnknownLengthStream(byte[] buffer)
+            : base(buffer)
+        {
+        }
+
+        public override bool CanSeek => false;
+    }
+
+    [Fact]
+    public async Task FailedRequestsAreSpacedOutToo()
+    {
+        using var t = new TestClient(new PluginConfiguration { RequestDelayMilliseconds = 1000 });
+        t.Handler.Route(uri => uri.AbsoluteUri.Contains("down", StringComparison.Ordinal), (_, _) => throw new HttpRequestException("connection refused"));
+        t.Handler.Html(EntryUrl, Fixture.Read("entry.html"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.GetEntryAsync("down", CancellationToken.None));
+        var next = t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal(1, t.Handler.RequestCount);
+
+        t.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.NotNull(await next);
+    }
+
+    [Fact]
+    public async Task ServerErrorsArentCachedWhenTheCallerGaveUp()
+    {
+        using var t = new TestClient();
+        var release = new TaskCompletionSource();
+        t.Handler.Route(
+            uri => uri.ToString() == EntryUrl,
+            async (request, _) =>
+            {
+                await release.Task;
+                return FakeHttpHandler.Response(request, "oops", HttpStatusCode.ServiceUnavailable);
+            });
+
+        using var cancel = new CancellationTokenSource();
+        var abandoned = t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", cancel.Token);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+        release.SetResult();
+        await t.State.RequestGate.WaitAsync(TestContext.Current.CancellationToken);
+        t.State.RequestGate.Release();
+
+        t.Handler.Html(EntryUrl, Fixture.Read("entry.html"));
+        Assert.NotNull(await t.Client.GetEntryAsync("m4s-the-hobbit-book-edit", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task MissingSearchPageIsAnError()
+    {
+        using var t = new TestClient();
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => t.Client.SearchAsync("x", CancellationToken.None));
+        Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
     }
 }

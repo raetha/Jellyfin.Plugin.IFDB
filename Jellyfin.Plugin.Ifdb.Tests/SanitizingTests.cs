@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Ifdb.Api;
@@ -128,6 +129,8 @@ public class SanitizingTests
     [InlineData("iso\u2066late\u2069d", "isolated")]
     [InlineData("\uFEFFbom", "bom")]
     [InlineData("<img src=x onerror=alert(1)>Edit", "Edit")]
+    [InlineData("<<b>img src=x onerror=alert(1)>Edit", "img src=x onerror=alert(1)>Edit")]
+    [InlineData("<\u0000img src=x onerror=alert(1)>Edit", "Edit")]
     [InlineData("Keep <3 and a < b", "Keep <3 and a < b")]
     [InlineData("  padded  ", "padded")]
     public void TextIsCleaned(string input, string expected)
@@ -167,4 +170,32 @@ public class SanitizingTests
         Assert.Equal(ScrapedText.MaxOverviewLength + 1, overview!.Length);
         Assert.EndsWith("\u2026", overview, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ImagesRedirectedToAPrivateAddressAreRefused()
+    {
+        using var t = new TestClient();
+        t.Handler.Route(
+            uri => uri.AbsoluteUri.Contains("poster", StringComparison.Ordinal),
+            (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(TestImages.Png),
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, "http://192.168.1.1/logo.png"),
+            }));
+
+        using var refused = await t.Client.GetImageResponseAsync("http://example.com/poster.png", CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        Assert.True(t.Logger.Has(LogLevel.Warning, "redirected to 192.168.1.1"));
+    }
+
+    [Theory]
+    [InlineData("abc\U0001F3AC def", 4, "abc\u2026")]
+    [InlineData("abc\U0001F3AC def", 5, "abc\U0001F3AC\u2026")]
+    public void EmojiAreNeverCutInHalf(string input, int maxLength, string expected)
+        => Assert.Equal(expected, ScrapedText.Clean(input, maxLength));
+
+    [Fact]
+    public void TextThatXmlCantHoldIsRemoved()
+        => Assert.Equal("ab", ScrapedText.Clean("a\uD83C\uFFFE\uFFFFb\uDFAC", 100));
 }
