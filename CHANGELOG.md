@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-31
+
 fanedit.org still answers nearly all of the plugin's requests with a bot check it can't pass (see the known issue under 2.0.0), so most of the fixes below only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
 
 ### Changed
@@ -88,7 +90,8 @@ The last version for Jellyfin 10.11, with the same fixes and features as 2.0.0 a
 
 - First release, for Jellyfin 10.11: searches fanedit.org by title and fetches the faneditor, genres, rating, year, summary and poster.
 
-[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v2.0.0...dev
+[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...dev
+[2.0.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v2.0.0...2.0.1
 [2.0.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v2.0.0
 [1.11.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v1.11.0
 [1.10.11]: https://github.com/raetha/Jellyfin.Plugin.IFDB/releases/tag/v1.10.11.0
