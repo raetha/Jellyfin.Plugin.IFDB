@@ -72,10 +72,13 @@ jobs:
               # comparison, too many files to list) publishes.
               ships='^(Jellyfin\.Plugin\.Ifdb/|build\.yaml$|Directory\.Build\.props$|image\.png$)'
               if [ "$GITHUB_EVENT_NAME" = push ]; then
-                files=$(gh api "repos/$GITHUB_REPOSITORY/compare/dev-build...$GITHUB_SHA" \
+                # A release removes the dev-build tag, so the first push after one compares with that release.
+                base=$(git tag -l dev-build)
+                base=${base:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)} || base=none
+                files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
                   --jq 'if (.files | length) >= 300 or .status == "behind" or .status == "diverged" then "*" else .files[].filename end') || files='*'
                 if [ "$files" != '*' ] && ! grep -qE "$ships" <<< "$files"; then
-                  echo "::notice::Nothing that's installed changed since the last dev build, so there's no new one."
+                  echo "::notice::Nothing that's installed changed since $base, so there's no new one."
                   echo "channel=skip" >> "$GITHUB_OUTPUT"
                   exit 0
                 fi
@@ -249,6 +252,10 @@ jobs:
             git fetch origin manifest && git rebase origin/manifest
           done
           exit 1
+
+      - name: Remove the dev build this release replaces
+        if: env.CHANNEL == 'stable' && github.ref == 'refs/heads/main'
+        run: gh release delete dev-build --yes --cleanup-tag || true
 
   # After a release pull request is merged, everything on dev is on main in different commits.
   # Reset dev to main so the next cycle starts clean; if dev already has new work, leave it alone
