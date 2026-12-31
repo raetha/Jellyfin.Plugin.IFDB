@@ -46,7 +46,7 @@ Every step of the `repo-review` skill, on the whole repository at 2.0.1's develo
 
 **`repo-workflow` differences found:** dev builds were numbered by workflow run and published for docs changes too (now counted, and only for what's installed); no test over the workflows (added); `dev` wasn't reset after a release from a release branch (now is); values pasted into scripts (now through the environment); hard-wrapped Markdown (reflowed). Dev builds are numbered from the latest release and not as `-dev.<n>`, because Jellyfin only orders four plain numbers, and releases go into a plugin repository manifest: the skill's Jellyfin notes ask for both.
 
-**`jellyfin-10.11` needs the same fixes.** 1.11.0 was built with 10.11.11 and doesn't load on 10.11.0. With `dev`'s plugin code and tests, `net9.0` and the 10.11.0 packages, all tests pass and a real 10.11.0 server scans a movie with the same result as 12. Nothing was pushed there.
+**`jellyfin-10.11` needs the same fixes.** 1.11.0 was built with 10.11.11 and doesn't load on 10.11.0. With `dev`'s plugin code and tests, `net9.0` and the 10.11.0 packages, all tests pass and a real 10.11.0 server scans a movie with the same result as 12. They were released as 1.11.1 the same day.
 
 **Set aside:**
 - Refusing local addresses when connecting, not only by name: a public name that points at a private address, or a redirect, is still contacted (its answer is thrown away). Needs its own HTTP handler, for a site that would have to be hostile.

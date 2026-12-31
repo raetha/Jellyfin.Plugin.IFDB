@@ -42,6 +42,10 @@ fanedit.org still answers nearly all of the plugin's requests with a bot check i
 - The changelog keeps the next release's notes under `[Unreleased]` until the release pull request dates them, and a pull request into `main` can't merge without that date. New developer docs: `docs/development.md` (from the README), `CLAUDE.md`, `CONTRIBUTING.md` and `docs/audits.md`.
 - The license names the copyright holder as Elias Hunt (raetha), and the third-party notices cover the title matching, page parsing and packaged library too.
 
+## [1.11.1] - 2026-12-31
+
+For Jellyfin 10.11, with the same changes as 2.0.1 above. It loads on every 10.11 server, where 1.11.0 needed 10.11.11. Jellyfin 12 servers are offered 2.0.1 instead.
+
 ## [2.0.0] - 2026-10-30
 
 Requires Jellyfin 12. Servers still on Jellyfin 10.11 are offered version 1.11.0, which has the same fixes and features.
@@ -92,6 +96,7 @@ The last version for Jellyfin 10.11, with the same fixes and features as 2.0.0 a
 
 [Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...dev
 [2.0.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v2.0.0...2.0.1
+[1.11.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.11.0...1.11.1
 [2.0.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v2.0.0
 [1.11.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v1.11.0
 [1.10.11]: https://github.com/raetha/Jellyfin.Plugin.IFDB/releases/tag/v1.10.11.0
