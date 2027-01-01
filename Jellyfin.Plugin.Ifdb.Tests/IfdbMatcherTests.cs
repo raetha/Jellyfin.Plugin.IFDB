@@ -158,6 +158,19 @@ public class IfdbMatcherTests
         Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2020));
     }
 
+    [Fact]
+    public void TheYearNarrowsTheIdenticalTitles()
+    {
+        ScoredResult[] scored =
+        [
+            new(new IfdbSearchResult { Id = "older", Title = "Heat", Year = 2019 }, 100),
+            new(new IfdbSearchResult { Id = "redux", Title = "Heat: Redux", Year = 2020 }, 100),
+            new(new IfdbSearchResult { Id = "heat", Title = "Heat", Year = 2020 }, 100),
+        ];
+
+        Assert.Equal("heat", IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2020)?.Result.Id);
+    }
+
     [Theory]
     [InlineData("The Dark Knight")]
     [InlineData("Dark Knight, The")]

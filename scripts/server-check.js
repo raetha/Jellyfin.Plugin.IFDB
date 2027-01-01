@@ -96,13 +96,24 @@ async function check({ call, signIn }, site) {
   await call("POST", `/Plugins/${pluginId}/Configuration`, { ...settings, BaseUrl: site.address, RequestDelayMilliseconds: 0 });
 
   const only = { MetadataFetchers: ["IFDB"], MetadataFetcherOrder: ["IFDB"], ImageFetchers: ["IFDB"], ImageFetcherOrder: ["IFDB"] };
-  await call("POST", "/Library/VirtualFolders?name=Fanedits&collectionType=movies&refreshLibrary=true", {
+  await call("POST", "/Library/VirtualFolders?name=Fanedits&collectionType=movies&refreshLibrary=false", {
     LibraryOptions: { PathInfos: [{ Path: "/media" }], TypeOptions: [{ Type: "Movie", ...only }] },
   });
   const query = `/Items?userId=${User.Id}&recursive=true&includeItemTypes=Movie&fields=ProviderIds,Tags,Overview,People`;
+  // A new server scans its libraries by itself soon after it starts, and ignores a request for a scan
+  // while one is running, even if that one began before the library was there. So ask whenever it's idle.
+  const scan = async () => {
+    const task = (await call("GET", "/ScheduledTasks")).find(t => t.Key === "RefreshLibrary");
+    if (task.State === "Idle") {
+      await call("POST", `/ScheduledTasks/Running/${task.Id}`);
+    }
+  };
   // Jellyfin saves a movie in steps, so any of these can still be missing when the movie is listed.
   const movie = await until("Identifying the movie", 60, async () => {
     const [item] = (await call("GET", query)).Items;
+    if (!item) {
+      await scan();
+    }
     assert.equal(item?.ProviderIds.IFDB, "m4s-the-hobbit-book-edit");
     assert.equal(item.Name, "M4\u2019s The Hobbit Book Edit");
     assert.ok(item.Overview?.includes("Intention:") && item.Tags.includes("Shortcut") && item.People.some(p => p.Name === "M4"), "Details are missing");
