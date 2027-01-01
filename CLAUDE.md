@@ -14,11 +14,12 @@ IFDB: a Jellyfin movie metadata provider (C#, .NET) for fanedits from the Intern
 
 - `dotnet build -c Release` (analyzer warnings are errors) and `dotnet test -c Release -p:CollectCoverage=true` (fails below 100% line and branch coverage).
 - `(cd scripts && npm ci && npm test)` for the release tooling and the workflows' rules.
+- CI also runs the package in real Jellyfin servers, the oldest and newest supported (`scripts/server-check.js`, needs Docker).
 - Tests use pages in `Jellyfin.Plugin.Ifdb.Tests/Fixtures`, never the network. `IFDB_LIVE_TESTS=1 dotnet test --filter LiveSiteTests` checks the real site, only when asked.
 
 ## Hard-won facts (details in docs/development.md)
 
-- A plugin only loads on a Jellyfin at least as new as the packages it was built with. So it's built with the oldest one it supports (`targetAbi`), never `12.*`; a test checks it.
+- A plugin only loads on a Jellyfin at least as new as the packages it was built with. So it's built with the oldest one it supports (`targetAbi`), never `12.*`; a test and CI's real servers check it.
 - fanedit.org has two kinds of listing: approved ones, and "Unapproved Fanedit" ones whose fields have other class names (ending in `unvetted`). Fixtures written from memory hid that, and more: check markup against real pages (circulon/fanedit-provider saves some for its tests).
 - Jellyfin versions are four plain numbers and Jellyfin installs the highest version across all configured repositories. So dev builds are numbered from the latest release (`2.0.0.57` is build 57 since 2.0.0), not from the expected next version: they sort above that release and below the next one, and a server can keep both repositories.
 - The plugin repository manifests (`manifest.json`, `manifest-dev.json`, the catalog image) live on the `manifest` branch, written only by the Release workflow; dev builds never go into `manifest.json`.

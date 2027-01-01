@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Internal
+- CI runs the packaged plugin in the oldest and newest supported Jellyfin servers, where it has to load and identify a movie. Nothing can be released without that.
+
 ## [2.0.1] - 2026-12-31
 
 fanedit.org still answers nearly all of the plugin's requests with a bot check it can't pass (see the known issue under 2.0.0), so most of the fixes below only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
