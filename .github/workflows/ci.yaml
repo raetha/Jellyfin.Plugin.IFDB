@@ -1,8 +1,9 @@
 name: 'CI'
 
 # Builds, tests (with a 100% coverage gate) and packages the plugin, then runs the package in
-# real Jellyfin servers, on every push and pull request, whatever it changes: `CI passed` is a required check, and dev has to stay releasable.
-# The release workflow calls this too, so nothing is published without passing it.
+# real Jellyfin servers, on every push and pull request, whatever it changes: `CI passed` is a
+# required check, and dev has to stay releasable. The release workflow calls this too, so
+# nothing is published without passing it.
 #
 # The .NET SDK follows build.yaml's "framework", so the same workflow serves branches that
 # target different Jellyfin versions (net9.0 for Jellyfin 10.11, net10.0 for Jellyfin 12).
