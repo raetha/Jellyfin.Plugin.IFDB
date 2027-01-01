@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.0] - 2027-01-01
+
 Titles read the way they're normally written, more movies are matched by themselves, and the overview says what the fan editor set out to do. Movies already in your library get the new titles and overviews the next time their metadata is replaced (**Refresh metadata** → **Replace all metadata**).
 
 ### Added
@@ -107,7 +109,8 @@ The last version for Jellyfin 10.11, with the same fixes and features as 2.0.0 a
 
 - First release, for Jellyfin 10.11: searches fanedit.org by title and fetches the faneditor, genres, rating, year, summary and poster.
 
-[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...dev
+[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.1.0...dev
+[2.1.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...2.1.0
 [2.0.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v2.0.0...2.0.1
 [1.11.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.11.0...1.11.1
 [2.0.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v2.0.0
