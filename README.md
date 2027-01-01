@@ -53,7 +53,7 @@ Dashboard → Plugins → IFDB:
 | Cache pages for | 30 minutes | |
 
 ### 🩺 Troubleshooting
-- **"fanedit.org blocked the request" in the log:** fanedit.org is behind Cloudflare bot protection. In late 2026 it answered nearly all automated requests with a check that only a person in a browser can pass. Since January 2027 the plugin gets through from some connections, while others, such as servers in data centers, are still stopped. No plugin setting can change that. After a block the plugin asks for no more pages for 15 minutes, and movies scanned in that time get nothing from IFDB; restarting Jellyfin ends the wait.
+- **"fanedit.org blocked the request" in the log:** fanedit.org is behind Cloudflare bot protection. From October 2026 it answered nearly all automated requests with a check that only a person in a browser can pass. Since the end of December the plugin gets through from some connections again, while others, such as servers in data centers, are still stopped. No plugin setting can change that. After a block the plugin asks for no more pages for 15 minutes, and movies scanned in that time get nothing from IFDB; restarting Jellyfin ends the wait.
 - **A movie wasn't matched automatically:** the log says how many results were checked. Use **Identify**, or lower the automatic match score.
 - **More detail in the log:** create `logging.json` in Jellyfin's configuration folder (`/config/config/` in the official Docker image) with the content below. Jellyfin picks it up without a restart. The plugin then logs each page and image it asks for, each search's results, and every blocked request. Delete the file to go back to normal logging.
   ```json
