@@ -105,7 +105,7 @@ async function check({ call, signIn }, site) {
     const [item] = (await call("GET", query)).Items;
     assert.equal(item?.ProviderIds.IFDB, "m4s-the-hobbit-book-edit");
     assert.equal(item.Name, "M4\u2019s The Hobbit Book Edit");
-    assert.ok(item.Overview && item.Tags.includes("Shortcut") && item.People.some(p => p.Name === "M4"), "Details are missing");
+    assert.ok(item.Overview?.includes("Intention:") && item.Tags.includes("Shortcut") && item.People.some(p => p.Name === "M4"), "Details are missing");
     assert.ok(item.ImageTags.Primary, "The poster is missing");
     return item;
   });

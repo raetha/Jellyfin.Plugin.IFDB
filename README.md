@@ -22,9 +22,9 @@ You can add it alongside the release repository. Jellyfin installs the highest v
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ### ✨ Features
-- **Automatic matching** during library scans. A movie is matched only when one IFDB result stands out: the only close enough title match, the only perfect one, or the only one of those from the movie's year (fuzzy scoring that ignores punctuation, accents and word order, and tells "Episode I" from "Episode II")
+- **Automatic matching** during library scans. A movie is matched only when one IFDB result stands out: the only close enough title match, the only perfect one, the only one of those from the movie's year, or the only one with the identical title (fuzzy scoring that ignores punctuation, accents and word order, and tells "Episode I" from "Episode II")
 - **Identify** lists IFDB results ranked by how well they match. You can also paste any fanedit.org address for an entry (including its reviews page), or its id (the part after `fanedit.org/`), into the IFDB field
-- Metadata: title, synopsis, the fanedit's changes (editing details, cuts and additions), fan editor, original film titles, genres, fanedit type and franchise (as tags), fanedit release date, runtime, Trusted Reviewer and user ratings, YouTube trailers, and an IFDB link
+- Metadata: title ("Dark Knight, The" becomes "The Dark Knight"), synopsis, the fan editor's intention, the fanedit's changes (editing details, cuts and additions), fan editor, original film titles, genres, fanedit type and franchise (as tags), fanedit release date, runtime, Trusted Reviewer and user ratings, YouTube trailers, and an IFDB link
 - Images: the main listing image, the photo gallery and cover art. Wide banners become backdrops and thumbs rather than posters
 - Optionally stores the original film's IMDb id
 - Polite to fanedit.org: identifies itself, spaces out its page requests and caches pages
@@ -38,7 +38,7 @@ Dashboard → Plugins → IFDB:
 
 | Setting | Default | |
 |---|---|---|
-| Add the fanedit's changes to the overview | On | Appends the Changes tab after the synopsis |
+| Add the fanedit's intention and changes to the overview | On | Appends the Intention field and the Changes tab after the synopsis |
 | Add fanedit type / franchise as tags | On | |
 | Store the original film's IMDb id | Off | Leave off if other providers are enabled on the library, or they'll fill in the original film's details |
 | Credit fan editors as | Director | Or Editor |

@@ -6,7 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Titles read the way they're normally written, more movies are matched by themselves, and the overview says what the fan editor set out to do. Movies already in your library get the new titles and overviews the next time their metadata is replaced (**Refresh metadata** → **Replace all metadata**).
+
+### Added
+- The overview includes the fan editor's intention, between the synopsis and the changes. The setting that adds the changes covers both. Unapproved fanedits don't have this field.
+
+### Changed
+- Titles that fanedit.org lists as "Dark Knight, The" are shown as "The Dark Knight", in the library and in Identify. Only a "The", "A" or "An" at the very end is moved.
+- When several fanedits match a title perfectly and the movie's year doesn't settle it, the one with the identical title is picked, so "Heat" is no longer held up by "Heat: Redux". That needs exactly one identical title, and not one from a different year than the movie's. Anything less clear is still left to Identify.
+
 ### Internal
+- The ways to get through fanedit.org's Cloudflare check are written down in [docs/cloudflare.md](https://github.com/raetha/Jellyfin.Plugin.IFDB/blob/main/docs/cloudflare.md). The plugin uses none of them.
 - CI runs the packaged plugin in the oldest and newest supported Jellyfin servers, where it has to load and identify a movie. Nothing can be released without that.
 
 ## [2.0.1] - 2026-12-31

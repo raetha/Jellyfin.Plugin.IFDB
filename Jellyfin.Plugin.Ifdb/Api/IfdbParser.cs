@@ -33,6 +33,9 @@ internal static partial class IfdbParser
     private static readonly string[] LinksClasses = ["jrAdditionallinks", "jrAdditionallinksunvetted"];
     private static readonly string[] SynopsisClasses = ["jrBriefsynopsis", "jrSynopsisunvetted"];
 
+    // Unapproved listings don't show this field.
+    private static readonly string[] IntentionClasses = ["jrIntention"];
+
     // Unapproved listings spell these types their own way; one spelling keeps them one tag in Jellyfin.
     private static readonly Dictionary<string, string> FaneditTypeSpellings = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -227,8 +230,9 @@ internal static partial class IfdbParser
         entry.TrustedReviewerRating = ParseRating(ratings, "jrOverallEditor");
         entry.UserRating = ParseRating(ratings, "jrOverallUser");
 
-        var synopsisScope = root.SelectSingleNode("//div[@id='fanedit-info']") ?? main;
-        entry.Synopsis = NullIfEmpty(FieldText(synopsisScope, SynopsisClasses));
+        var infoScope = root.SelectSingleNode("//div[@id='fanedit-info']") ?? main;
+        entry.Synopsis = NullIfEmpty(FieldText(infoScope, SynopsisClasses));
+        entry.Intention = NullIfEmpty(FieldText(infoScope, IntentionClasses));
 
         var changeRows = root.SelectNodes("//div[@id='changes']//div[contains(@class,'jrFieldRow')]");
         if (changeRows is not null)

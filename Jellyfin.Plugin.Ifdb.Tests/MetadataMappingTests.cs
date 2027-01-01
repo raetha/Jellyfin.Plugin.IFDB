@@ -60,10 +60,20 @@ public class MetadataMappingTests
 
         Assert.Equal("A tighter, book-faithful Hobbit in one sitting.", without);
         Assert.NotNull(with);
-        Assert.StartsWith(without!, with, StringComparison.Ordinal);
         // Markdown (the web client) needs "two spaces + newline" for a line break; paragraphs are blank-line separated.
+        Assert.StartsWith(without + "\n\nIntention:  \nFollow the book.\n\nEditing Details:", with, StringComparison.Ordinal);
         Assert.Contains("\n\nEditing Details:  \nRemoved Legolas  \nRemoved Tauriel & Alfrid", with, StringComparison.Ordinal);
         Assert.Contains("\n\nCuts and Additions:  \nTrimmed the barrel chase.\n\nRemoved the Dol Guldur subplot.", with, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFinalArticleMovesToTheFrontOfEveryTitle()
+    {
+        var entry = new IfdbEntry { Id = "x", Title = "Dark Knight, The" };
+
+        Assert.Equal("The Dark Knight", IfdbMetadataMapper.ToMovie(entry, new PluginConfiguration()).Name);
+        Assert.Equal("The Dark Knight", IfdbMetadataMapper.ToRemoteSearchResult(entry).Name);
+        Assert.Equal("The Dark Knight", IfdbMetadataMapper.ToRemoteSearchResult(new IfdbSearchResult { Id = "x", Title = "Dark Knight, The" }).Name);
     }
 
     [Fact]

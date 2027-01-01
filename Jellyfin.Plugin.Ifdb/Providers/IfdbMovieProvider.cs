@@ -110,7 +110,7 @@ public class IfdbMovieProvider : IRemoteMetadataProvider<Movie, MovieInfo>
         }
 
         var scored = await IfdbMatcher.SearchAsync(_client, title, cancellationToken).ConfigureAwait(false);
-        var match = IfdbMatcher.PickAutomaticMatch(scored, config.AutoMatchMinimumScore, info.Year);
+        var match = IfdbMatcher.PickAutomaticMatch(title, scored, config.AutoMatchMinimumScore, info.Year);
         if (_logger.IsEnabled(LogLevel.Information))
         {
             if (match is not null)

@@ -46,7 +46,7 @@ public class LiveSiteTests
         var scored = await IfdbMatcher.SearchAsync(_client, "M4's The Hobbit Book Edit", CancellationToken.None);
 
         Assert.Contains(scored, s => s.Result.Id == "m4s-the-hobbit-book-edit");
-        Assert.Equal("m4s-the-hobbit-book-edit", IfdbMatcher.PickAutomaticMatch(scored, 90, null)?.Result.Id);
+        Assert.Equal("m4s-the-hobbit-book-edit", IfdbMatcher.PickAutomaticMatch("M4's The Hobbit Book Edit", scored, 90, null)?.Result.Id);
     }
 
     [Fact(SkipUnless = nameof(Enabled), Skip = SkipReason)]

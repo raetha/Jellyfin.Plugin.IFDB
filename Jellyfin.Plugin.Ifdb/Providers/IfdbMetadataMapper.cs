@@ -4,6 +4,7 @@ using System.Linq;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.Ifdb.Api;
 using Jellyfin.Plugin.Ifdb.Configuration;
+using Jellyfin.Plugin.Ifdb.Matching;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Providers;
@@ -50,7 +51,7 @@ internal static class IfdbMetadataMapper
     {
         var movie = new Movie
         {
-            Name = entry.Title,
+            Name = TitleArticle.MoveToFront(entry.Title),
             OriginalTitle = entry.OriginalTitles.Count > 0 ? string.Join(", ", entry.OriginalTitles) : null,
             Overview = BuildOverview(entry, config),
             HomePageUrl = entry.Url,
@@ -92,7 +93,7 @@ internal static class IfdbMetadataMapper
     }
 
     /// <summary>
-    /// Builds the overview: the synopsis, then (optionally) each labelled section of the Changes tab.
+    /// Builds the overview: the synopsis, then (optionally) the fan editor's intention and each labelled section of the Changes tab.
     /// </summary>
     /// <remarks>
     /// Jellyfin's web client renders overviews as Markdown, where a single line break is just a space.
@@ -112,6 +113,11 @@ internal static class IfdbMetadataMapper
 
         if (config.IncludeChangesInOverview)
         {
+            if (!string.IsNullOrWhiteSpace(entry.Intention))
+            {
+                parts.Add("Intention:\n" + entry.Intention);
+            }
+
             parts.AddRange(entry.Changes.Select(c => c.Label.Length > 0 ? c.Label + ":\n" + c.Text : c.Text));
         }
 
@@ -130,7 +136,7 @@ internal static class IfdbMetadataMapper
     {
         var remote = new RemoteSearchResult
         {
-            Name = result.Title,
+            Name = TitleArticle.MoveToFront(result.Title),
             ProductionYear = result.Year,
             ImageUrl = result.ImageUrl,
             Overview = result.Overview,
@@ -144,7 +150,7 @@ internal static class IfdbMetadataMapper
     {
         var remote = new RemoteSearchResult
         {
-            Name = entry.Title,
+            Name = TitleArticle.MoveToFront(entry.Title),
             ProductionYear = entry.ReleaseDate?.Year,
             PremiereDate = entry.ReleaseDate,
             ImageUrl = entry.PosterUrl,
