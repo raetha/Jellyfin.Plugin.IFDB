@@ -79,6 +79,7 @@ public class IfdbParserTests
         Assert.Equal(245, entry.RuntimeMinutes);
         Assert.Equal("tt0903624", entry.ImdbId);
         Assert.Equal("A tighter, book-faithful Hobbit in one sitting.", entry.Synopsis);
+        Assert.Equal("Follow the book.", entry.Intention);
     }
 
     [Fact]
@@ -184,6 +185,7 @@ public class IfdbParserTests
         Assert.Equal(85, entry.RuntimeMinutes);
         Assert.Equal("tt1234567", entry.ImdbId);
         Assert.Equal("Three days in one afternoon.", entry.Synopsis);
+        Assert.Null(entry.Intention);
         Assert.Equal(new[] { "Editing Details", "Cuts & Additions" }, entry.Changes.Select(c => c.Label));
         Assert.Equal(new[] { "https://www.youtube.com/watch?v=MAuPFRu0k2g" }, entry.TrailerUrls);
         Assert.Null(entry.TrustedReviewerRating);

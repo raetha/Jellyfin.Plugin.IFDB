@@ -9,12 +9,40 @@ The `repo-review` skill has the general steps. What's particular to this repo:
 1. **Open pull requests and outdated packages:** `dotnet list package --outdated`, `(cd scripts && npm outdated)`, the actions' tags, and the versions set in the workflows (Node, reportgenerator). Jellyfin packages stay at the oldest supported version.
 2. **Security:** `dotnet list package --vulnerable --include-transitive`, `(cd scripts && npm audit)`, and CodeQL (`csharp`, `javascript` and `actions` security-and-quality suites). The plugin only reads public pages and has no credentials; nothing it parses is trusted (HTML, addresses it follows, images it downloads, text it stores). Code and secret scanning alerts: ask the owner for their titles.
 3. **Tests and build:** `dotnet build -c Release`, `dotnet test -c Release -p:CollectCoverage=true` (100% line and branch), `(cd scripts && npm test)`, and the live-site tests (the weekly workflow's run, when the session can't reach fanedit.org).
-4. **It loads and works in real servers:** the oldest supported Jellyfin and the newest. The released file's references must not be newer than `targetAbi`.
+4. **It loads and works in real servers:** CI runs the package in the oldest supported Jellyfin and the newest (`scripts/server-check.js`). Check that it still does, and that what it checks is still what matters.
 5. **fanedit.org's pages:** new pages saved by [circulon/fanedit-provider](https://github.com/circulon/fanedit-provider) and changes to its `fanedit_org.py`; every value its tests expect from a page should be read here too. Update the fixtures and parsing when the site changes. Its challenge solver isn't something to copy (see `CLAUDE.md`).
 6. **Jellyfin:** releases since the last review and what's on its main branch for plugins (`MediaBrowser.Controller/Providers`, `MediaBrowser.Common/Plugins`, `Emby.Server.Implementations/Plugins`).
 7. **Speed:** `IFDB_BENCHMARK=1 dotnet test -c Release --filter PerformanceTests --logger "console;verbosity=detailed"`, and the package's size. Compare with the last review's figures.
 8. **The settings page** in Jellyfin's web client: light and dark, narrow, keyboard only, axe-core.
 9. **`jellyfin-10.11`:** which of the fixes users of 1.x need too.
+
+## 2027-01-01: full review for 2.1.0
+
+Every step of the `repo-review` skill, on the whole repository, the day after the last one. What changed since 2.0.1: readable titles, the identical title settling a tie, the intention in overviews, `docs/cloudflare.md`, and the server check in CI.
+
+| Step | Outcome |
+|---|---|
+| 1. Pull requests, outdated packages | None open, nothing outdated: every action is at its newest tag and its pin is that tag's commit, and NuGet and npm list only the Jellyfin packages, which are held on purpose |
+| 2. Security | Done. No vulnerable packages or open Dependabot alerts. CodeQL 2.27.7 (security-and-quality) finds no security problem in the plugin; the `compatibility.yaml` finding is the known false positive, and the one in `generate-manifest.js` is a local file only the release job touches. The new field goes through the same text cleaning as the others |
+| 3. Correctness | Fixed: CI on `dev` failed twice since 2.0.1, both times because of the new server check and not the plugin. It was fixed once before this review, and again in it (below). 100% line and branch coverage. Eight parts of the new code were broken one at a time; a test failed for seven, and the eighth got one |
+| 4. Tests and tooling | Done. The fixtures already had the Intention field as the real pages do. The parser read it from all nine approved pages saved by fanedit-provider; the three unapproved ones don't show the field |
+| 5. Performance | Done: 19 ms to read an entry page, 40 ms to read and rank 200 results, on another machine than last time (18 and 34). The plugin is 110 KB. Requests per movie are unchanged |
+| 6. Quality bar | 100% coverage and analyzers as errors, both kept. Jellyfin has no quality scale for plugins |
+| 7. Upstream projects | Done. Jellyfin 12.4 is still the newest, and its main branch has no plugin or provider change since the last review. fanedit-provider hasn't changed either |
+| 8. Translations | Not applicable: Jellyfin has no translation system for plugins |
+| 9. Documentation | Done: README, guide, `CLAUDE.md`, settings help and changelog say what the code does now |
+| 10. Leftovers | None in the code. The branches `try/jellyfin-settings-page`, `try/live-check` and two of Dependabot's are finished and can be deleted |
+| 11. Design | Done, no change proposed |
+| 12. As users run it | Done. Jellyfin 12.0 and 12.4 load the package and show the intention in a movie's overview. The settings page in 12.4: axe-core finds nothing at 320, 360 and 1280 pixels, in light and dark; nothing overflows, at 200% text size either; all fields are reached in order by keyboard, and saving, refusing and failing work. Not tried with a real screen reader. No open issues |
+| 13. `repo-workflow` | Done, no new differences. The `manifest` branch is protected now, so GitHub's code scanning runs on it, and fails because it holds no code: for the owner to change, harmless until then |
+| 14. Release review | 2.1.0 is right (new features, nothing breaks), version fields agree, the notes read as release notes |
+| 15. Record | This section |
+
+**The server check.** Jellyfin drops a request for a library scan while another is running (`LibraryManager.StartScanInBackground`), and a new server starts one by itself. When the two met, the check's library was never scanned and it gave up after a minute, without the plugin being asked anything. It now asks again whenever Jellyfin is idle and the movie isn't there. Repeated 16 times each on GitHub's runners with Jellyfin 12.4, the new check passed every time, and the old one failed the same way again.
+
+**For the owner to decide:** one of the saved pages (Ransom) has a sentence in invisible text, "This fanedit listing courtesy of Fanedit.org", at the end of several fields. Jellyfin shows it, and now once more with the intention. It's the site's own credit, so it was left in.
+
+**`jellyfin-10.11`** gets none of this: it only takes fixes.
 
 ## 2026-12-31: full review
 
@@ -46,7 +74,7 @@ Every step of the `repo-review` skill, on the whole repository at 2.0.1's develo
 
 **`repo-workflow` differences found:** dev builds were numbered by workflow run and published for docs changes too (now counted, and only for what's installed); no test over the workflows (added); `dev` wasn't reset after a release from a release branch (now is); values pasted into scripts (now through the environment); hard-wrapped Markdown (reflowed). Dev builds are numbered from the latest release and not as `-dev.<n>`, because Jellyfin only orders four plain numbers, and releases go into a plugin repository manifest: the skill's Jellyfin notes ask for both.
 
-**`jellyfin-10.11` needs the same fixes.** 1.11.0 was built with 10.11.11 and doesn't load on 10.11.0. With `dev`'s plugin code and tests, `net9.0` and the 10.11.0 packages, all tests pass and a real 10.11.0 server scans a movie with the same result as 12. Nothing was pushed there.
+**`jellyfin-10.11` needs the same fixes.** 1.11.0 was built with 10.11.11 and doesn't load on 10.11.0. With `dev`'s plugin code and tests, `net9.0` and the 10.11.0 packages, all tests pass and a real 10.11.0 server scans a movie with the same result as 12. They were released as 1.11.1 the same day.
 
 **Set aside:**
 - Refusing local addresses when connecting, not only by name: a public name that points at a private address, or a redirect, is still contacted (its answer is thrown away). Needs its own HTTP handler, for a site that would have to be hostile.

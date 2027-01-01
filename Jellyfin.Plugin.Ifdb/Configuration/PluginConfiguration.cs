@@ -24,7 +24,7 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>
     /// Gets or sets the minimum title score (0-100) for automatically matching an unidentified movie.
-    /// A movie is only matched when exactly one result reaches this score.
+    /// A movie is only matched when one result stands out among those that reach it.
     /// </summary>
     public int AutoMatchMinimumScore { get; set; } = 90;
 
@@ -39,7 +39,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public int MaxSearchResults { get; set; } = 25;
 
     /// <summary>
-    /// Gets or sets a value indicating whether the Changes section is appended to the overview.
+    /// Gets or sets a value indicating whether the fan editor's intention and the Changes section are appended to the overview.
     /// </summary>
     public bool IncludeChangesInOverview { get; set; } = true;
 

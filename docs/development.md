@@ -1,6 +1,6 @@
 # Developing the IFDB plugin
 
-The canonical guide for working on this repository. Reviews are recorded in [audits.md](audits.md).
+The canonical guide for working on this repository. Reviews are recorded in [audits.md](audits.md), and what could be done about fanedit.org's bot check in [cloudflare.md](cloudflare.md).
 
 | Path | What's there |
 |---|---|
@@ -18,6 +18,8 @@ dotnet build -c Release
 dotnet test -c Release -p:CollectCoverage=true   # fails below 100% line and branch coverage
 (cd scripts && npm ci && npm test)               # release tooling tests
 ```
+
+`node scripts/server-check.js 12.0 <folder>` runs an unpacked plugin package in a real Jellyfin server (Docker needed): it has to load, and identify a movie from the test pages. CI does this with every package.
 
 Tests use pages in `Jellyfin.Plugin.Ifdb.Tests/Fixtures`, so they never touch the network. Their markup has to match the real site's, or the tests prove nothing: when it can't be reached, compare with the pages [circulon/fanedit-provider](https://github.com/circulon/fanedit-provider) saves in `tests/fixtures/fanedit_org_pages.zip`. Two groups only run when asked:
 ```bash
@@ -48,7 +50,7 @@ Everything else has an exact version too, so a release can be rebuilt with what 
 | `main` | Released code: one squash-merged pull request from `dev` per release | CI; each merge releases build.yaml's version if it isn't released yet, then resets `dev` to `main` |
 | `jellyfin-10.11` | Fixes for Jellyfin 10.11 (plugin 1.x) | CI; releases by running the Release workflow on this branch |
 
-- **CI** (`ci.yaml`): build with analyzers as errors, tests with the coverage gate, release-script tests, the changelog check, packaging, and `CI passed`, a gate job that passes only when the others did (the one status check the `main` ruleset requires). Runs on every push and pull request. Every checkout uses `persist-credentials: false` except in the jobs that push with git (publishing to the `manifest` branch, sync-dev). `scripts/workflows.test.js` checks these rules.
+- **CI** (`ci.yaml`): build with analyzers as errors, tests with the coverage gate, release-script tests, the changelog check, packaging, the package running in the oldest and newest supported Jellyfin (`scripts/server-check.js`), and `CI passed`, a gate job that passes only when the others did (the one status check the `main` ruleset requires). Runs on every push and pull request. Every checkout uses `persist-credentials: false` except in the jobs that push with git (publishing to the `manifest` branch, sync-dev). `scripts/workflows.test.js` checks these rules.
 - **Release** (`release.yaml`): runs CI, then publishes. Dev pushes that change what's installed replace the `dev-build` pre-release and `manifest-dev.json`; running the workflow by hand on `dev` does so whatever changed. A push to `main` with a version that has no `X.Y.Z` tag yet (no leading "v"; releases up to 2.0.0 are tagged `vX.Y.Z`) creates that release, with notes from `CHANGELOG.md` and the files attached, and adds it to `manifest.json`. It then resets `dev` to `main` if everything on it was released.
 - **Weekly checks** (`compatibility.yaml`): newest Jellyfin packages, and the live fanedit.org tests. The live tests also run on every push to `dev`. Scheduled and manual runs only work once the file is on `main`.
 - Code scanning uses GitHub's default CodeQL setup (repository settings); Dependabot runs weekly against `dev`.

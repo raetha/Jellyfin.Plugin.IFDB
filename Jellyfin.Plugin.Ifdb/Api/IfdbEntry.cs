@@ -37,6 +37,11 @@ internal sealed class IfdbEntry
 
     public string? Synopsis { get; set; }
 
+    /// <summary>
+    /// Gets or sets what the fan editor set out to do.
+    /// </summary>
+    public string? Intention { get; set; }
+
     public List<IfdbChange> Changes { get; } = [];
 
     public List<IfdbImage> Images { get; } = [];

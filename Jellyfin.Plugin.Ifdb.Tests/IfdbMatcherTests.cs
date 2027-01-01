@@ -71,28 +71,28 @@ public class IfdbMatcherTests
     [Fact]
     public void AutomaticMatchNeedsExactlyOneGoodResult()
     {
-        Assert.Equal("a", IfdbMatcher.PickAutomaticMatch([Scored("a", 95), Scored("b", 60)], 90, null)?.Result.Id);
-        Assert.Null(IfdbMatcher.PickAutomaticMatch([Scored("a", 80)], 90, null));
-        Assert.Null(IfdbMatcher.PickAutomaticMatch([], 90, null));
+        Assert.Equal("a", IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 95), Scored("b", 60)], 90, null)?.Result.Id);
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 80)], 90, null));
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", [], 90, null));
     }
 
     [Fact]
     public void AutomaticMatchPrefersASinglePerfectScore()
-        => Assert.Equal("b", IfdbMatcher.PickAutomaticMatch([Scored("a", 95), Scored("b", 100)], 90, null)?.Result.Id);
+        => Assert.Equal("b", IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 95), Scored("b", 100)], 90, null)?.Result.Id);
 
     [Fact]
     public void AutomaticMatchFallsBackToTheMoviesYear()
     {
         var scored = new[] { Scored("a", 100, 2019), Scored("b", 100, 2021) };
 
-        Assert.Equal("b", IfdbMatcher.PickAutomaticMatch(scored, 90, 2021)?.Result.Id);
-        Assert.Null(IfdbMatcher.PickAutomaticMatch(scored, 90, 2020));
-        Assert.Null(IfdbMatcher.PickAutomaticMatch(scored, 90, null));
+        Assert.Equal("b", IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2021)?.Result.Id);
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2020));
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, null));
     }
 
     [Fact]
     public void AutomaticMatchScoreIsClamped()
-        => Assert.Equal("a", IfdbMatcher.PickAutomaticMatch([Scored("a", 100)], 500, null)?.Result.Id);
+        => Assert.Equal("a", IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 100)], 500, null)?.Result.Id);
 
     [Fact]
     public void SearchResultsAreFilteredByScore()
@@ -114,8 +114,74 @@ public class IfdbMatcherTests
     [Fact]
     public void AutomaticMatchOnTheYearStaysWithinThePerfectScores()
     {
-        Assert.Null(IfdbMatcher.PickAutomaticMatch([Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2020)], 90, 2020));
-        Assert.Equal("b", IfdbMatcher.PickAutomaticMatch([Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
-        Assert.Equal("c", IfdbMatcher.PickAutomaticMatch([Scored("a", 95, 2019), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2020)], 90, 2020));
+        Assert.Equal("b", IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 100, 2019), Scored("b", 100, 2021), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
+        Assert.Equal("c", IfdbMatcher.PickAutomaticMatch("Heat", [Scored("a", 95, 2019), Scored("c", 92, 2021)], 90, 2021)?.Result.Id);
+    }
+
+    [Theory]
+    [InlineData(null, "heat")] // The file has no year.
+    [InlineData(2020, "heat")] // Several are from its year.
+    [InlineData(2022, "redux-2022")] // The year settles it alone.
+    [InlineData(2019, null)] // The identical title is from another year.
+    public void AutomaticMatchPrefersTheOneIdenticalTitle(int? year, string? expected)
+    {
+        ScoredResult[] scored =
+        [
+            new(new IfdbSearchResult { Id = "redux", Title = "Heat: Redux", Year = 2020 }, 100),
+            new(new IfdbSearchResult { Id = "redux-2022", Title = "Heat: Redux 2", Year = 2022 }, 100),
+            new(new IfdbSearchResult { Id = "heat", Title = "HEAT!", Year = 2020 }, 100),
+        ];
+
+        Assert.Equal(expected, IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, year)?.Result.Id);
+    }
+
+    [Fact]
+    public void AnIdenticalTitleWithoutAYearDoesntConflict()
+    {
+        var scored = IfdbMatcher.Rank("Heat", [new IfdbSearchResult { Id = "redux", Title = "Heat: Redux", Year = 2020 }, new IfdbSearchResult { Id = "heat", Title = "Heat" }]);
+
+        Assert.All(scored, s => Assert.Equal(100, s.Score));
+        Assert.Equal("heat", IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 1995)?.Result.Id);
+    }
+
+    [Fact]
+    public void TwoIdenticalTitlesAreLeftToIdentify()
+    {
+        ScoredResult[] scored =
+        [
+            new(new IfdbSearchResult { Id = "a", Title = "Heat", Year = 2019 }, 100),
+            new(new IfdbSearchResult { Id = "b", Title = "Heat" }, 100),
+        ];
+
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, null));
+        Assert.Null(IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2020));
+    }
+
+    [Fact]
+    public void TheYearNarrowsTheIdenticalTitles()
+    {
+        ScoredResult[] scored =
+        [
+            new(new IfdbSearchResult { Id = "older", Title = "Heat", Year = 2019 }, 100),
+            new(new IfdbSearchResult { Id = "redux", Title = "Heat: Redux", Year = 2020 }, 100),
+            new(new IfdbSearchResult { Id = "heat", Title = "Heat", Year = 2020 }, 100),
+        ];
+
+        Assert.Equal("heat", IfdbMatcher.PickAutomaticMatch("Heat", scored, 90, 2020)?.Result.Id);
+    }
+
+    [Theory]
+    [InlineData("The Dark Knight")]
+    [InlineData("Dark Knight, The")]
+    public void TheArticlesPlaceDoesntMakeATitleDifferent(string title)
+    {
+        ScoredResult[] scored =
+        [
+            new(new IfdbSearchResult { Id = "imax", Title = "The Dark Knight: IMAX" }, 100),
+            new(new IfdbSearchResult { Id = "plain", Title = "Dark Knight, The" }, 100),
+        ];
+
+        Assert.Equal("plain", IfdbMatcher.PickAutomaticMatch(title, scored, 90, null)?.Result.Id);
     }
 }

@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.0] - 2027-01-01
+
+Titles read the way they're normally written, more movies are matched by themselves, and the overview says what the fan editor set out to do. Movies already in your library get the new titles and overviews the next time their metadata is replaced (**Refresh metadata** → **Replace all metadata**).
+
+### Added
+- The overview includes the fan editor's intention, between the synopsis and the changes. The setting that adds the changes covers both. Unapproved fanedits don't have this field.
+
+### Changed
+- Titles that fanedit.org lists as "Dark Knight, The" are shown as "The Dark Knight", in the library and in Identify. Only a "The", "A" or "An" at the very end is moved.
+- When several fanedits match a title perfectly and the movie's year doesn't settle it, the one with the identical title is picked, so "Heat" is no longer held up by "Heat: Redux". That needs exactly one identical title, and not one from a different year than the movie's. Anything less clear is still left to Identify.
+
+### Internal
+- The ways to get through fanedit.org's Cloudflare check are written down in [docs/cloudflare.md](https://github.com/raetha/Jellyfin.Plugin.IFDB/blob/main/docs/cloudflare.md). The plugin uses none of them.
+- CI runs the packaged plugin in the oldest and newest supported Jellyfin servers, where it has to load and identify a movie. Nothing can be released without that.
+
 ## [2.0.1] - 2026-12-31
 
 fanedit.org still answers nearly all of the plugin's requests with a bot check it can't pass (see the known issue under 2.0.0), so most of the fixes below only show once it lets metadata tools through. The first one matters now: without it, the plugin doesn't load on some servers.
@@ -41,6 +56,10 @@ fanedit.org still answers nearly all of the plugin's requests with a bot check i
 - Release tags no longer start with "v" (`2.0.1`, not `v2.0.1`), like most projects; earlier releases keep their tags.
 - The changelog keeps the next release's notes under `[Unreleased]` until the release pull request dates them, and a pull request into `main` can't merge without that date. New developer docs: `docs/development.md` (from the README), `CLAUDE.md`, `CONTRIBUTING.md` and `docs/audits.md`.
 - The license names the copyright holder as Elias Hunt (raetha), and the third-party notices cover the title matching, page parsing and packaged library too.
+
+## [1.11.1] - 2026-12-31
+
+For Jellyfin 10.11, with the same changes as 2.0.1 above. It loads on every 10.11 server, where 1.11.0 needed 10.11.11. Jellyfin 12 servers are offered 2.0.1 instead.
 
 ## [2.0.0] - 2026-10-30
 
@@ -90,8 +109,10 @@ The last version for Jellyfin 10.11, with the same fixes and features as 2.0.0 a
 
 - First release, for Jellyfin 10.11: searches fanedit.org by title and fetches the faneditor, genres, rating, year, summary and poster.
 
-[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...dev
+[Unreleased]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.1.0...dev
+[2.1.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/2.0.1...2.1.0
 [2.0.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v2.0.0...2.0.1
+[1.11.1]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.11.0...1.11.1
 [2.0.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v2.0.0
 [1.11.0]: https://github.com/raetha/Jellyfin.Plugin.IFDB/compare/v1.10.11.0...v1.11.0
 [1.10.11]: https://github.com/raetha/Jellyfin.Plugin.IFDB/releases/tag/v1.10.11.0

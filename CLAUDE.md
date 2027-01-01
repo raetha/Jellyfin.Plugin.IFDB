@@ -14,15 +14,16 @@ IFDB: a Jellyfin movie metadata provider (C#, .NET) for fanedits from the Intern
 
 - `dotnet build -c Release` (analyzer warnings are errors) and `dotnet test -c Release -p:CollectCoverage=true` (fails below 100% line and branch coverage).
 - `(cd scripts && npm ci && npm test)` for the release tooling and the workflows' rules.
+- CI also runs the package in real Jellyfin servers, the oldest and newest supported (`scripts/server-check.js`, needs Docker).
 - Tests use pages in `Jellyfin.Plugin.Ifdb.Tests/Fixtures`, never the network. `IFDB_LIVE_TESTS=1 dotnet test --filter LiveSiteTests` checks the real site, only when asked.
 
 ## Hard-won facts (details in docs/development.md)
 
-- A plugin only loads on a Jellyfin at least as new as the packages it was built with. So it's built with the oldest one it supports (`targetAbi`), never `12.*`; a test checks it.
+- A plugin only loads on a Jellyfin at least as new as the packages it was built with. So it's built with the oldest one it supports (`targetAbi`), never `12.*`; a test and CI's real servers check it.
 - fanedit.org has two kinds of listing: approved ones, and "Unapproved Fanedit" ones whose fields have other class names (ending in `unvetted`). Fixtures written from memory hid that, and more: check markup against real pages (circulon/fanedit-provider saves some for its tests).
 - Jellyfin versions are four plain numbers and Jellyfin installs the highest version across all configured repositories. So dev builds are numbered from the latest release (`2.0.0.57` is build 57 since 2.0.0), not from the expected next version: they sort above that release and below the next one, and a server can keep both repositories.
 - The plugin repository manifests (`manifest.json`, `manifest-dev.json`, the catalog image) live on the `manifest` branch, written only by the Release workflow; dev builds never go into `manifest.json`.
-- Since October 2026 fanedit.org's Cloudflare bot protection blocks nearly every automated request (whatever the network or User-Agent). Since late December the first request from an address gets its page and the next is challenged, even 15 seconds later. The plugin then pauses for 15 minutes (`IfdbClient.BlockedPause`), until the site lets metadata tools through. Don't try to work around it, and don't probe for its limits.
+- fanedit.org's Cloudflare bot protection blocked nearly every automated request from October 2026. On December 31, 2026 the plugin worked normally on the owner's server, while GitHub's runners still got a page or two and then a challenge. So a failed live test says little about what users see. After a challenge the plugin pauses for 15 minutes (`IfdbClient.BlockedPause`). Don't try to work around it, and don't probe for its limits. What could be done is in `docs/cloudflare.md`; the owner decided on 2027-01-01 to leave it out of the plugin.
 - Items identified by 1.10.11 stored a numeric IFDB id; they still work and switch to the new id format the next time their metadata is replaced.
 - Dependabot ignores the Jellyfin packages: a new minimum Jellyfin is a deliberate retarget (`targetAbi`, `framework`, `JellyfinPackageVersion`), not a routine bump.
 - Scraping and title matching are based on circulon/fanedit-provider (MIT; `THIRD_PARTY_NOTICES.md`).
