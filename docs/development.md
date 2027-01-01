@@ -1,6 +1,6 @@
 # Developing the IFDB plugin
 
-The canonical guide for working on this repository. Reviews are recorded in [audits.md](audits.md).
+The canonical guide for working on this repository. Reviews are recorded in [audits.md](audits.md), and what could be done about fanedit.org's bot check in [cloudflare.md](cloudflare.md).
 
 | Path | What's there |
 |---|---|
