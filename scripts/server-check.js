@@ -100,11 +100,15 @@ async function check({ call, signIn }, site) {
     LibraryOptions: { PathInfos: [{ Path: "/media" }], TypeOptions: [{ Type: "Movie", ...only }] },
   });
   const query = `/Items?userId=${User.Id}&recursive=true&includeItemTypes=Movie&fields=ProviderIds,Tags,Overview,People`;
-  const movie = await until("A match with the movie's poster", 60, async () =>
-    (await call("GET", query)).Items.find(item => item.ProviderIds.IFDB && item.ImageTags.Primary));
-  assert.equal(movie.ProviderIds.IFDB, "m4s-the-hobbit-book-edit");
-  assert.equal(movie.Name, "M4\u2019s The Hobbit Book Edit");
-  assert.ok(movie.Overview && movie.Tags.includes("Shortcut") && movie.People.some(p => p.Name === "M4"), JSON.stringify(movie));
+  // Jellyfin saves a movie in steps, so any of these can still be missing when the movie is listed.
+  const movie = await until("Identifying the movie", 60, async () => {
+    const [item] = (await call("GET", query)).Items;
+    assert.equal(item?.ProviderIds.IFDB, "m4s-the-hobbit-book-edit");
+    assert.equal(item.Name, "M4\u2019s The Hobbit Book Edit");
+    assert.ok(item.Overview && item.Tags.includes("Shortcut") && item.People.some(p => p.Name === "M4"), "Details are missing");
+    assert.ok(item.ImageTags.Primary, "The poster is missing");
+    return item;
+  });
   console.log(`It identified "${movie.Name}", with its details and poster`);
 }
 
