@@ -60,4 +60,9 @@ test("the plugin is built with the oldest Jellyfin it's offered to", () => {
   const project = fs.readFileSync(path.join(root, "Jellyfin.Plugin.Ifdb", "Jellyfin.Plugin.Ifdb.csproj"), "utf8");
   const packages = /<JellyfinPackageVersion [^>]*>([^<]*)</.exec(project)[1];
   assert.equal(`${packages}.0`, targetAbi);
+
+  // Jellyfin's images are tagged 12.0, 12.1 and so on, and 12 for the newest 12.
+  const [major, minor] = targetAbi.split(".");
+  const { server } = workflows.find(w => w.file === "ci.yaml").content.jobs;
+  assert.deepEqual(server.strategy.matrix.jellyfin, [`${major}.${minor}`, major]);
 });
